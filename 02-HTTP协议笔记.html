@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HTTP 协议——Web 通信的语言</title>
+<link href="https://fonts.googleapis.com/css2?family=Kalam:wght@300;400;700&family=Patrick+Hand&family=Zeyada&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/lucide-static@latest/font/lucide.min.css" rel="stylesheet">
+<style>
+  :root {
+    --paper-bg: #fdf6e3;
+    --paper-dark: #f5ecd3;
+    --paper-line: #e8e0cc;
+    --ink-black: #2c2c2c;
+    --ink-red: #c0392b;
+    --ink-blue: #2980b9;
+    --ink-green: #27ae60;
+    --ink-purple: #8e44ad;
+    --ink-orange: #e67e22;
+    --highlight-yellow: rgba(255, 235, 59, 0.35);
+    --highlight-pink: rgba(255, 105, 180, 0.25);
+    --highlight-green: rgba(46, 204, 113, 0.2);
+    --highlight-orange: rgba(255, 152, 0, 0.2);
+    --tape: rgba(255, 255, 255, 0.45);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #3d3d3d; min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding: 40px 20px; font-family: 'Kalam', cursive; overflow-x: hidden; }
+  .desk { position: relative; width: 100%; max-width: 920px; }
+  .notebook { position: relative; background: var(--paper-bg); background-image: linear-gradient(90deg, transparent 79px, #e8d5b5 79px, #e8d5b5 81px, transparent 81px), linear-gradient(var(--paper-line) 1px, transparent 1px); background-size: 100% 100%, 100% 2.4rem; background-position: 0 0, 0 0; border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.15), 0 4px 8px rgba(0,0,0,0.12), 0 8px 16px rgba(0,0,0,0.1), 0 16px 32px rgba(0,0,0,0.08), 15px 25px 40px rgba(0,0,0,0.15); padding: 3rem 2.5rem 3rem 6rem; line-height: 2.4rem; color: var(--ink-black); transform: rotate(-0.3deg); animation: paperFloat 6s ease-in-out infinite; }
+  @keyframes paperFloat { 0%, 100% { transform: rotate(-0.3deg) translateY(0); } 50% { transform: rotate(-0.1deg) translateY(-3px); } }
+  .spiral-holes { position: absolute; left: 20px; top: 0; bottom: 0; width: 50px; display: flex; flex-direction: column; justify-content: space-around; padding: 2rem 0; }
+  .hole { width: 14px; height: 14px; background: #3d3d3d; border-radius: 50%; box-shadow: inset 1px 1px 2px rgba(0,0,0,0.5); position: relative; }
+  .hole::after { content: ''; position: absolute; top: -4px; left: 50%; transform: translateX(-50%); width: 28px; height: 6px; background: linear-gradient(180deg, #888 0%, #bbb 50%, #888 100%); border-radius: 3px; box-shadow: 0 1px 2px rgba(0,0,0,0.3); }
+  .tape { position: absolute; width: 120px; height: 35px; background: var(--tape); opacity: 0.6; transform: rotate(-3deg); box-shadow: 0 1px 3px rgba(0,0,0,0.1); backdrop-filter: blur(1px); }
+  .tape.top-left { top: -12px; left: 40px; transform: rotate(-4deg); }
+  .tape.top-right { top: -10px; right: 60px; transform: rotate(3deg); width: 100px; }
+  .paperclip { position: absolute; top: 40px; right: 30px; width: 30px; height: 70px; border: 3px solid #b0b0b0; border-radius: 0 0 15px 15px; border-top: none; transform: rotate(-5deg); box-shadow: 2px 2px 4px rgba(0,0,0,0.15); z-index: 10; }
+  .paperclip::before { content: ''; position: absolute; top: 0; left: 6px; width: 12px; height: 25px; border: 3px solid #b0b0b0; border-bottom: none; border-radius: 15px 15px 0 0; }
+  .coffee-stain { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 3px solid rgba(139, 90, 43, 0.12); box-shadow: 0 0 0 8px rgba(139, 90, 43, 0.06), 0 0 0 16px rgba(139, 90, 43, 0.03); pointer-events: none; z-index: 0; }
+  .coffee-stain.one { bottom: 60px; right: 40px; }
+  .folded-corner { position: absolute; bottom: 0; right: 0; width: 50px; height: 50px; background: linear-gradient(135deg, transparent 50%, var(--paper-dark) 50%); border-bottom-right-radius: 4px; box-shadow: -2px -2px 4px rgba(0,0,0,0.08); }
+  .doodle { position: absolute; pointer-events: none; opacity: 0.7; }
+  .title { font-family: 'Zeyada', cursive; font-size: 3.2rem; font-weight: 700; color: var(--ink-black); margin-bottom: 0.5rem; line-height: 1.2; position: relative; display: inline-block; }
+  .title-underline { position: absolute; bottom: 2px; left: -5px; right: -10px; height: 8px; background: var(--highlight-yellow); z-index: -1; border-radius: 4px; transform: rotate(-1deg); }
+  .subtitle { font-family: 'Patrick Hand', cursive; font-size: 1.3rem; color: var(--ink-blue); margin-bottom: 1.5rem; transform: rotate(-0.5deg); }
+  .section { margin-bottom: 2rem; position: relative; }
+  .section-title { font-family: 'Patrick Hand', cursive; font-size: 1.4rem; font-weight: 700; color: var(--ink-red); margin-bottom: 0.5rem; display: inline-block; position: relative; }
+  .section-title .marker-underline { position: absolute; bottom: 0; left: -3px; right: -5px; height: 4px; background: var(--ink-red); opacity: 0.3; border-radius: 2px; }
+  .content { font-size: 1.15rem; text-align: justify; position: relative; }
+  .highlight { background: var(--highlight-yellow); padding: 0 3px; border-radius: 2px; }
+  .highlight-pink { background: var(--highlight-pink); padding: 0 3px; border-radius: 2px; }
+  .highlight-green { background: var(--highlight-green); padding: 0 3px; border-radius: 2px; }
+  .highlight-orange { background: var(--highlight-orange); padding: 0 3px; border-radius: 2px; }
+  .red-text { color: var(--ink-red); font-weight: 700; }
+  .blue-text { color: var(--ink-blue); }
+  .green-text { color: var(--ink-green); }
+  .purple-text { color: var(--ink-purple); }
+  .orange-text { color: var(--ink-orange); font-weight: 700; }
+  .code-term { font-family: 'Courier New', monospace; font-size: 0.95em; background: rgba(0,0,0,0.06); padding: 0 4px; border-radius: 3px; border-bottom: 1.5px solid var(--ink-purple); }
+  .code-block { display: block; margin: 0.8rem 0; padding: 0.8rem 1rem; background: #2d2d2d; color: #f8f8f2; border-radius: 8px; font-family: 'Courier New', monospace; font-size: 0.95rem; line-height: 1.6; overflow-x: auto; box-shadow: 3px 3px 8px rgba(0,0,0,0.2); transform: rotate(0.3deg); position: relative; }
+  .code-block::before { content: ''; position: absolute; top: -6px; left: 15px; width: 50px; height: 12px; background: rgba(255,255,255,0.3); border: 1px solid rgba(0,0,0,0.1); transform: rotate(-2deg); }
+  .code-comment { color: #75715e; }
+  .code-keyword { color: #66d9ef; }
+  .code-string { color: #a6e22e; }
+  .badge { display: inline-block; padding: 0.15rem 0.5rem; background: var(--ink-red); color: #fff; border-radius: 4px; font-size: 0.9rem; font-weight: 700; margin-right: 0.3rem; }
+  .badge.blue { background: var(--ink-blue); }
+  .badge.green { background: var(--ink-green); }
+  .badge.purple { background: var(--ink-purple); }
+  .badge.orange { background: var(--ink-orange); }
+  .big-warning { margin: 1.5rem 0; padding: 1rem 1.5rem; background: repeating-linear-gradient(45deg, rgba(255,235,59,0.15), rgba(255,235,59,0.15) 10px, rgba(255,235,59,0.25) 10px, rgba(255,235,59,0.25) 20px); border: 2px solid var(--ink-red); border-radius: 8px; text-align: center; font-size: 1.3rem; font-weight: 700; color: var(--ink-red); transform: rotate(0.5deg); position: relative; }
+  .big-warning::before, .big-warning::after { content: '!!!'; position: absolute; font-size: 1rem; color: var(--ink-red); opacity: 0.6; }
+  .big-warning::before { top: 5px; left: 10px; }
+  .big-warning::after { bottom: 5px; right: 10px; }
+  .side-note { position: absolute; right: -40px; top: 0; width: 140px; padding: 0.6rem; background: #fff9c4; border: 1px solid #f0e68c; box-shadow: 3px 3px 8px rgba(0,0,0,0.12); font-size: 0.9rem; line-height: 1.4; color: var(--ink-black); transform: rotate(4deg); z-index: 5; }
+  .side-note::before { content: ''; position: absolute; top: -8px; left: 50%; transform: translateX(-50%); width: 40px; height: 14px; background: rgba(255,255,255,0.5); border: 1px solid rgba(0,0,0,0.08); }
+  .flow-box { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.8rem 0; padding: 0.6rem 1rem; background: rgba(255,255,255,0.4); border: 2px dashed var(--ink-blue); border-radius: 8px; transform: rotate(0.5deg); }
+  .flow-item { display: inline-block; padding: 0.2rem 0.6rem; background: #fff; border: 1.5px solid var(--ink-black); border-radius: 6px; font-size: 1rem; box-shadow: 2px 2px 0 rgba(0,0,0,0.1); position: relative; }
+  .flow-arrow { font-size: 1.3rem; color: var(--ink-red); }
+  .compare-box { margin: 1rem 0; padding: 1rem 1.2rem; background: linear-gradient(135deg, rgba(41,128,185,0.08) 0%, rgba(52,152,219,0.05) 100%); border-left: 4px solid var(--ink-blue); border-radius: 0 8px 8px 0; transform: rotate(-0.2deg); }
+  .compare-row { display: flex; align-items: flex-start; gap: 0.8rem; margin-bottom: 0.8rem; font-size: 1.1rem; }
+  .compare-row:last-child { margin-bottom: 0; }
+  .compare-label { display: inline-flex; align-items: center; justify-content: center; min-width: 70px; height: 28px; background: var(--ink-blue); color: #fff; border-radius: 4px; font-size: 0.85rem; font-weight: 700; flex-shrink: 0; }
+  .compare-label.old { background: var(--ink-purple); }
+  .compare-label.new { background: var(--ink-green); }
+  .attack-flow { margin: 1rem 0; padding: 1rem 1.2rem; background: linear-gradient(135deg, rgba(192,57,43,0.08) 0%, rgba(231,76,60,0.05) 100%); border-left: 4px solid var(--ink-red); border-radius: 0 8px 8px 0; transform: rotate(-0.3deg); }
+  .attack-step, .attack-row { display: flex; align-items: flex-start; gap: 0.6rem; margin-bottom: 0.6rem; font-size: 1.1rem; }
+  .attack-step:last-child, .attack-row:last-child { margin-bottom: 0; }
+  .step-num, .attack-icon { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; background: var(--ink-red); color: #fff; border-radius: 50%; font-size: 0.85rem; font-weight: 700; flex-shrink: 0; margin-top: 2px; }
+  .question-box { margin: 1rem 0; padding: 1rem; background: rgba(41,128,185,0.08); border: 2px solid var(--ink-blue); border-radius: 8px; position: relative; transform: rotate(0.3deg); }
+  .question-box::before { content: '?'; position: absolute; top: -15px; left: 15px; width: 30px; height: 30px; background: var(--ink-blue); color: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; }
+  .safe-box { margin: 1rem 0; padding: 1rem 1.2rem; background: linear-gradient(135deg, rgba(39,174,96,0.08) 0%, rgba(46,204,113,0.05) 100%); border-left: 4px solid var(--ink-green); border-radius: 0 8px 8px 0; transform: rotate(-0.2deg); }
+  .safe-row { display: flex; align-items: flex-start; gap: 0.6rem; margin-bottom: 0.5rem; font-size: 1.05rem; }
+  .safe-row:last-child { margin-bottom: 0; }
+  .safe-check { color: var(--ink-green); font-weight: 700; font-size: 1.2rem; flex-shrink: 0; }
+  .fix-box { margin: 1rem 0; padding: 1rem 1.2rem; background: linear-gradient(135deg, rgba(41,128,185,0.08) 0%, rgba(52,152,219,0.05) 100%); border-left: 4px solid var(--ink-blue); border-radius: 0 8px 8px 0; transform: rotate(0.2deg); }
+  .fix-row { display: flex; align-items: flex-start; gap: 0.6rem; margin-bottom: 0.5rem; font-size: 1.05rem; }
+  .fix-row:last-child { margin-bottom: 0; }
+  .fix-icon { color: var(--ink-blue); font-weight: 700; font-size: 1.2rem; flex-shrink: 0; }
+  .os-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin: 0.8rem 0; padding: 0.8rem; background: rgba(255,255,255,0.4); border: 2px dashed var(--ink-red); border-radius: 8px; transform: rotate(0.3deg); }
+  .os-item { display: flex; align-items: center; justify-content: center; padding: 0.4rem 0.3rem; background: #fff; border: 1.5px solid var(--ink-black); border-radius: 6px; font-size: 0.95rem; box-shadow: 2px 2px 0 rgba(0,0,0,0.1); text-align: center; }
+  .summary-box { margin: 1.5rem 0; padding: 1.5rem; background: linear-gradient(135deg, rgba(41,128,185,0.08) 0%, rgba(52,152,219,0.05) 100%); border: 2px solid var(--ink-blue); border-radius: 8px; transform: rotate(0.3deg); }
+  .summary-title { font-family: 'Patrick Hand', cursive; font-size: 1.3rem; font-weight: 700; color: var(--ink-blue); margin-bottom: 0.8rem; text-align: center; }
+  .divider { margin: 2rem 0; text-align: center; position: relative; }
+  .divider::before { content: ''; position: absolute; top: 50%; left: 20%; right: 20%; height: 2px; background: linear-gradient(90deg, transparent, var(--ink-red), transparent); }
+  .divider-text { display: inline-block; padding: 0 1rem; background: var(--paper-bg); position: relative; font-family: 'Zeyada', cursive; font-size: 1.6rem; color: var(--ink-red); font-weight: 700; }
+  .check-mark { color: var(--ink-green); font-weight: 700; }
+  .cross-mark { color: var(--ink-red); font-weight: 700; }
+  .star-mark { color: var(--ink-red); font-size: 1.3rem; vertical-align: middle; }
+  .write-in { opacity: 0; transform: translateY(8px); animation: writeIn 0.6s ease forwards; }
+  @keyframes writeIn { to { opacity: 1; transform: translateY(0); } }
+  @media (max-width: 768px) {
+    .notebook { padding: 2rem 1.5rem 2rem 4rem; background-position: 0 0, 0 0; background-image: linear-gradient(90deg, transparent 59px, #e8d5b5 59px, #e8d5b5 61px, transparent 61px), linear-gradient(var(--paper-line) 1px, transparent 1px); }
+    .title { font-size: 2.2rem; }
+    .content { font-size: 1rem; }
+    .side-note { position: relative; right: auto; left: auto; width: 100%; margin: 0.5rem 0; transform: rotate(1deg); }
+    .os-grid { grid-template-columns: repeat(2, 1fr); }
+    .spiral-holes { left: 12px; width: 40px; }
+    .hole { width: 10px; height: 10px; }
+    .hole::after { width: 22px; height: 5px; }
+  }
+</style>
+</head>
+<body>
+<div class="desk">
+  <div class="notebook">
+    <!-- 螺旋装订孔 -->
+    <div class="spiral-holes">
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+    </div>
+    <div class="tape top-left"></div>
+    <div class="tape top-right"></div>
+    <div class="paperclip"></div>
+    <div class="coffee-stain one"></div>
+    <div class="folded-corner"></div>
+    <div class="doodle" style="top:80px;right:80px;font-size:2rem;transform:rotate(15deg);opacity:0.15;">&#x1F310;</div>
+
+    <div class="title write-in" style="animation-delay:0.1s">
+      HTTP 协议——Web 通信的语言
+      <div class="title-underline"></div>
+    </div>
+    <div class="subtitle write-in" style="animation-delay:0.3s"><i class="lucide-shield"></i> 网络安全团队新人必修 · 计算机网络系列 No.02</div>
+
+    <!-- ============ 为什么重要 ============ -->
+    <div class="section write-in" style="animation-delay:0.4s">
+      <div class="section-title">
+        <i class="lucide-alert-triangle" style="color:var(--ink-red);margin-right:6px;"></i>这为什么重要？
+        <span class="marker-underline"></span>
+      </div>
+      <div class="content">
+        <p>HTTP 是 <span class="highlight">Web 安全的核心</span>。几乎所有 Web 漏洞（<span class="code-term">SQLi</span>、<span class="code-term">XSS</span>、<span class="code-term">CSRF</span>、<span class="code-term">SSRF</span>）都发生在 HTTP 层。</p>
+        <p class="red-text">不理解 HTTP 请求/响应结构，就无法真正理解这些漏洞的原理和防御方法。</p>
+        <div class="attack-flow" style="margin-top:1rem;">
+          <div class="attack-row">
+            <span class="attack-icon"><i class="lucide-link" style="font-size:0.8rem;"></i></span>
+            <span><strong>漏洞链：</strong>攻击者操控 HTTP 请求 → 服务器误解析 → 执行非预期操作</span>
+          </div>
+          <div class="attack-row">
+            <span class="attack-icon"><i class="lucide-eye" style="font-size:0.8rem;"></i></span>
+            <span><strong>安全视角：</strong>每个 HTTP 头、每个参数都可能成为攻击向量</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 学习目标 ============ -->
+    <div class="divider write-in" style="animation-delay:0.5s">
+      <span class="divider-text">学习目标</span>
+    </div>
+
+    <div class="section write-in" style="animation-delay:0.6s">
+      <div class="safe-box">
+        <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>能拆解一个完整 URL 的各个部分</span></div>
+        <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>能写出原始 HTTP 请求和响应的结构</span></div>
+        <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>能说出常见 HTTP 方法和状态码的语义</span></div>
+        <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>能理解 Cookie / Session / Token 的区别和应用场景</span></div>
+        <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>能解释 CORS 是什么以及为什么存在</span></div>
+        <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>能用 <span class="code-term">curl</span> 查看和构造 HTTP 请求</span></div>
+      </div>
+    </div>
+
+    <!-- ============ 1. URL 结构 ============ -->
+    <div class="divider write-in" style="animation-delay:0.7s">
+      <span class="divider-text">§1. URL 结构</span>
+    </div>
+
+    <div class="section write-in" style="animation-delay:0.8s">
+      <div class="section-title">
+        <i class="lucide-link-2" style="color:var(--ink-red);margin-right:6px;"></i>URL 拆解（必须会拆）
+        <span class="marker-underline"></span>
+      </div>
+      <div class="content">
+        <div class="code-block">https://example.com:443/path?x=1&y=2#frag</div>
+
+        <div class="flow-box" style="margin:1rem 0;">
+          <div class="flow-item"><span class="blue-text">scheme</span><br><small>协议</small></div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-item"><span class="purple-text">host</span><br><small>主机</small></div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-item"><span class="orange-text">port</span><br><small>端口</small></div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-item"><span class="green-text">path</span><br><small>路径</small></div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-item"><span class="red-text">query</span><br><small>查询参数</small></div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-item" style="opacity:0.5;"><span class="code-term">fragment</span><br><small>锚点</small></div>
+        </div>
+
+        <div class="compare-box">
+          <div class="compare-row">
+            <span class="badge blue">scheme</span>
+            <span><strong>协议</strong>：<span class="code-term">https</span>（或 http，区别在于是否加密传输）</span>
+          </div>
+          <div class="compare-row">
+            <span class="badge purple">host</span>
+            <span><strong>主机</strong>：<span class="code-term">example.com</span>（域名，DNS 解析为 IP）</span>
+          </div>
+          <div class="compare-row">
+            <span class="badge orange">port</span>
+            <span><strong>端口</strong>：<span class="code-term">443</span>（HTTPS 默认端口，URL 中可省略）</span>
+          </div>
+          <div class="compare-row">
+            <span class="badge green">path</span>
+            <span><strong>路径</strong>：<span class="code-term">/path</span>（服务器从这里判断你要访问什么资源）</span>
+          </div>
+          <div class="compare-row">
+            <span class="badge">query</span>
+            <span><strong>查询参数</strong>：<span class="code-term">x=1&y=2</span>（服务端经常从这里取参数！<span class="highlight">注入类漏洞的常见入口</span>）</span>
+          </div>
+          <div class="compare-row">
+            <span class="badge" style="background:#999;">frag</span>
+            <span><strong>锚点</strong>：<span class="code-term">#frag</span>（<span class="red-text">不会发给服务器</span>，仅浏览器端使用）</span>
+          </div>
+        </div>
+
+        <div class="big-warning">
+          <i class="lucide-alert-octagon" style="margin-right:8px;"></i>
+          Query 参数是 SQLi / XSS / SSRF 的重灾区！永远不要信任用户传入的参数。
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 2. HTTP 请求结构 ============ -->
+    <div class="divider write-in" style="animation-delay:0.9s">
+      <span class="divider-text">§2. HTTP 请求</span>
+    </div>
+
+    <div class="section write-in" style="animation-delay:1.0s">
+      <div class="section-title">
+        <i class="lucide-send" style="color:var(--ink-red);margin-right:6px;"></i>HTTP 请求的原始结构
+        <span class="marker-underline"></span>
+      </div>
+      <div class="content">
+        <p>一个 HTTP 请求由三部分组成：<span class="highlight">请求行</span>、<span class="highlight-pink">请求头</span>、<span class="highlight-green">请求体</span>。</p>
+
+        <div class="code-block"><span class="code-keyword">POST</span> /api/login <span class="code-string">HTTP/1.1</span>          <span class="code-comment">← 请求行：方法 + 路径 + 协议版本</span>
+<span class="code-keyword">Host</span>: example.com                 <span class="code-comment">← 请求头：目标主机（HTTP/1.1 必需）</span>
+<span class="code-keyword">User-Agent</span>: curl/8.x              <span class="code-comment">← 请求头：客户端标识</span>
+<span class="code-keyword">Content-Type</span>: application/json    <span class="code-comment">← 请求头：数据格式</span>
+<span class="code-keyword">Accept</span>: application/json          <span class="code-comment">← 请求头：期望的响应格式</span>
+                                  <span class="code-comment">← 空行（分隔头部和体部）</span>
+{"username":"alice","password":"123"}  <span class="code-comment">← 请求体</span></div>
+
+        <div class="compare-box">
+          <div class="compare-row">
+            <span class="badge">请求行</span>
+            <span><strong>方法 + URI + 协议版本</strong>，告诉服务器"我要做什么"</span>
+          </div>
+          <div class="compare-row">
+            <span class="badge blue">请求头</span>
+            <span><strong>Key: Value</strong> 键值对，携带元数据（Host 是 HTTP/1.1 必须的）</span>
+          </div>
+          <div class="compare-row">
+            <span class="badge green">请求体</span>
+            <span><strong>实际数据</strong>，如表单、JSON、文件二进制等</span>
+          </div>
+        </div>
+
+        <div class="fix-box" style="margin-top:1rem;">
+          <div class="fix-row">
+            <span class="fix-icon"><i class="lucide-lightbulb"></i></span>
+            <span><strong>安全视角：</strong><span class="code-term">Host</span> 头可被攻击者伪造 → 用于密码重置投毒、缓存投毒等攻击。</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 3. HTTP 响应结构 ============ -->
+    <div class="divider write-in" style="animation-delay:1.1s">
+      <span class="divider-text">§3. HTTP 响应</span>
+    </div>
+
+    <div class="section write-in" style="animation-delay:1.2s">
+      <div class="section-title">
+        <i class="lucide-inbox" style="color:var(--ink-red);margin-right:6px;"></i>HTTP 响应结构
+        <span class="marker-underline"></span>
+      </div>
+      <div class="content">
+        <div class="code-block"><span class="code-keyword">HTTP/1.1</span> <span class="code-string">200</span> OK                   <span class="code-comment">← 状态行：协议版本 + 状态码 + 状态描述</span>
+<span class="code-keyword">Content-Type</span>: application/json    <span class="code-comment">← 响应头：数据格式</span>
+<span class="code-keyword">Set-Cookie</span>: session=abc123        <span class="code-comment">← 响应头：设置 Cookie</span>
+                                  <span class="code-comment">← 空行</span>
+{"ok": true, "user": "alice"}     <span class="code-comment">← 响应体</span></div>
+
+        <div class="compare-box">
+          <div class="compare-row">
+            <span class="badge">状态行</span>
+            <span><strong>状态码</strong> 是 HTTP 响应的核心——200/401/403/500 各自代表不同含义</span>
+          </div>
+          <div class="compare-row">
+            <span class="badge blue">Set-Cookie</span>
+            <span>服务器通过此头设置浏览器 Cookie，<span class="highlight">是会话管理的基石</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 4. HTTP 方法 ============ -->
+    <div class="divider write-in" style="animation-delay:1.3s">
+      <span class="divider-text">§4. HTTP 方法</span>
+    </div>
+
+    <div class="section write-in" style="animation-delay:1.4s">
+      <div class="section-title">
+        <i class="lucide-list" style="color:var(--ink-red);margin-right:6px;"></i>常见 HTTP 方法
+        <span class="marker-underline"></span>
+      </div>
+      <div class="content">
+        <div class="os-grid" style="grid-template-columns: repeat(2, 1fr);">
+          <div class="os-item">
+            <div style="text-align:left;padding:0.5rem;">
+              <span class="badge green">GET</span><br>
+              <small>获取资源 | <strong>安全</strong></small><br>
+              <small>访问页面、查询数据</small>
+            </div>
+          </div>
+          <div class="os-item">
+            <div style="text-align:left;padding:0.5rem;">
+              <span class="badge">POST</span><br>
+              <small>提交数据 | <strong>非安全</strong></small><br>
+              <small>登录、上传、创建</small>
+            </div>
+          </div>
+          <div class="os-item">
+            <div style="text-align:left;padding:0.5rem;">
+              <span class="badge blue">PUT</span><br>
+              <small>更新资源 | <strong>非安全</strong></small><br>
+              <small>更新用户信息</small>
+            </div>
+          </div>
+          <div class="os-item">
+            <div style="text-align:left;padding:0.5rem;">
+              <span class="badge orange">DELETE</span><br>
+              <small>删除资源 | <strong>非安全</strong></small><br>
+              <small>删除文章、记录</small>
+            </div>
+          </div>
+          <div class="os-item">
+            <div style="text-align:left;padding:0.5rem;">
+              <span class="badge purple">HEAD</span><br>
+              <small>只要响应头 | <strong>安全</strong></small><br>
+              <small>探测/健康检查</small>
+            </div>
+          </div>
+          <div class="os-item">
+            <div style="text-align:left;padding:0.5rem;">
+              <span class="badge" style="background:#666;">OPTIONS</span><br>
+              <small>查询支持的方法 | <strong>安全</strong></small><br>
+              <small>CORS 预检请求</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="big-warning">
+          <i class="lucide-shield-alert" style="margin-right:8px;"></i>
+          安全方法 ≠ 真正安全！GET 请求也可能被 CSRF 利用，只是语义上"不应产生副作用"。
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 5. HTTP 状态码 ============ -->
+    <div class="divider write-in" style="animation-delay:1.5s">
+      <span class="divider-text">§5. HTTP 状态码</span>
+    </div>
+
+    <div class="section write-in" style="animation-delay:1.6s">
+      <div class="section-title">
+        <i class="lucide-hash" style="color:var(--ink-red);margin-right:6px;"></i>HTTP 状态码速查
+        <span class="marker-underline"></span>
+      </div>
+      <div class="content">
+        <!-- 2xx -->
+        <p style="margin-bottom:0.3rem;"><span class="badge green" style="font-size:1.1rem;">2xx</span> <strong class="green-text">成功</strong></p>
+        <div class="compare-box" style="border-left-color:var(--ink-green);">
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">200</span> <span>OK — 请求成功</span></div>
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">201</span> <span>Created — 资源创建成功（POST 常见）</span></div>
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">204</span> <span>No Content — 成功但无返回内容（DELETE 常见）</span></div>
+        </div>
+
+        <!-- 3xx -->
+        <p style="margin-bottom:0.3rem;margin-top:0.8rem;"><span class="badge orange" style="font-size:1.1rem;">3xx</span> <strong class="orange-text">重定向</strong></p>
+        <div class="compare-box" style="border-left-color:var(--ink-orange);">
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">301</span> <span>Moved Permanently — <span class="highlight-orange">永久重定向</span>（浏览器会缓存）</span></div>
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">302</span> <span>Found — 临时重定向</span></div>
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">304</span> <span>Not Modified — 资源未修改（使用缓存）</span></div>
+        </div>
+
+        <!-- 4xx -->
+        <p style="margin-bottom:0.3rem;margin-top:0.8rem;"><span class="badge" style="font-size:1.1rem;">4xx</span> <strong class="red-text">客户端问题</strong></p>
+        <div class="compare-box" style="border-left-color:var(--ink-red);">
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">400</span> <span>Bad Request — 请求格式错误</span></div>
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">401</span> <span>Unauthorized — <span class="red-text">未认证</span>（需要登录）</span></div>
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">403</span> <span>Forbidden — <span class="red-text">已认证但无权限</span></span></div>
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">404</span> <span>Not Found — 资源不存在</span></div>
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">429</span> <span>Too Many Requests — 请求频率过高（防暴力破解）</span></div>
+        </div>
+
+        <!-- 5xx -->
+        <p style="margin-bottom:0.3rem;margin-top:0.8rem;"><span class="badge" style="font-size:1.1rem;background:#555;">5xx</span> <strong style="color:#555;">服务端问题</strong></p>
+        <div class="compare-box" style="border-left-color:#555;">
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">500</span> <span>Internal Server Error — 服务器内部错误</span></div>
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">502</span> <span>Bad Gateway — 网关/代理收到无效响应</span></div>
+          <div class="compare-row"><span class="code-term" style="min-width:80px;">503</span> <span>Service Unavailable — 服务不可用（通常过载）</span></div>
+        </div>
+
+        <div class="question-box" style="margin-top:1rem;">
+          <p><strong>401 vs 403 一句话区分：</strong></p>
+          <p><span class="red-text">401</span> = "你是谁？"（未登录）&nbsp;&nbsp;|&nbsp;&nbsp;<span class="red-text">403</span> = "你不行"（已登录但无权）</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 6. Cookie / Session / Token ============ -->
+    <div class="divider write-in" style="animation-delay:1.7s">
+      <span class="divider-text">§6. 认证机制</span>
+    </div>
+
+    <div class="section write-in" style="animation-delay:1.8s">
+      <div class="section-title">
+        <i class="lucide-cookie" style="color:var(--ink-red);margin-right:6px;"></i>Cookie / Session / Token
+        <span class="marker-underline"></span>
+      </div>
+      <div class="content">
+        <!-- Cookie -->
+        <p style="margin-bottom:0.5rem;"><span class="badge" style="font-size:1.1rem;">Cookie</span> <strong>浏览器保存的一小段数据</strong></p>
+        <div class="compare-box">
+          <div class="compare-row"><span style="flex-shrink:0;">&#x1F501;</span><span>每次请求会<strong>自动</strong>带回给服务器</span></div>
+          <div class="compare-row"><span style="flex-shrink:0;">&#x1F4CB;</span><span>常用于携带 Session ID</span></div>
+        </div>
+        <p style="margin:0.5rem 0 0.3rem;"><strong class="red-text">关键安全属性：</strong></p>
+        <div class="fix-box">
+          <div class="fix-row"><span class="fix-icon"><i class="lucide-shield-check"></i></span><span><span class="code-term">HttpOnly</span> — JavaScript 无法读取（<span class="highlight">防 XSS 窃取</span>）</span></div>
+          <div class="fix-row"><span class="fix-icon"><i class="lucide-lock"></i></span><span><span class="code-term">Secure</span> — 仅 HTTPS 传输（<span class="highlight">防中间人攻击</span>）</span></div>
+          <div class="fix-row"><span class="fix-icon"><i class="lucide-globe"></i></span><span><span class="code-term">SameSite</span> — 限制跨站携带（<span class="highlight">防 CSRF</span>，值：Lax / Strict / None）</span></div>
+          <div class="fix-row"><span class="fix-icon"><i class="lucide-map-pin"></i></span><span><span class="code-term">Domain/Path</span> — Cookie 的作用域限制</span></div>
+        </div>
+
+        <!-- Session -->
+        <p style="margin-bottom:0.5rem;margin-top:1rem;"><span class="badge blue" style="font-size:1.1rem;">Session</span> <strong>存储在服务器端的会话数据</strong></p>
+        <div class="compare-box" style="border-left-color:var(--ink-blue);">
+          <div class="compare-row"><span class="compare-label" style="background:var(--ink-green);">优点</span><span>状态在服务端，可随时撤销、修改</span></div>
+          <div class="compare-row"><span class="compare-label" style="background:var(--ink-red);">缺点</span><span>服务器需要维护状态，扩展性差（需要共享 Session 存储）</span></div>
+        </div>
+
+        <!-- Token -->
+        <p style="margin-bottom:0.5rem;margin-top:1rem;"><span class="badge purple" style="font-size:1.1rem;">Token</span> <strong>状态"放在客户端"，服务端验证签名（如 JWT）</strong></p>
+        <div class="compare-box" style="border-left-color:var(--ink-purple);">
+          <div class="compare-row"><span class="compare-label" style="background:var(--ink-green);">优点</span><span>无状态，易于扩展（适合微服务、CDN）</span></div>
+          <div class="compare-row"><span class="compare-label" style="background:var(--ink-red);">缺点</span><span>撤销困难（需要额外机制，如黑名单、短过期时间）</span></div>
+        </div>
+
+        <div class="compare-box" style="margin-top:1rem;background:linear-gradient(135deg, rgba(142,68,173,0.08), rgba(52,152,219,0.05));border-left-color:var(--ink-purple);">
+          <p style="font-size:1.05rem;"><strong><i class="lucide-git-compare" style="color:var(--ink-purple);margin-right:6px;"></i>一句话总结：</strong></p>
+          <p><span class="code-term">Cookie</span> 是<b>存储容器</b>，<span class="code-term">Session</span> 和 <span class="code-term">Token</span> 是<b>认证方案</b>。Cookie 可以存 Session ID，也可以存 Token。</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 7. CORS ============ -->
+    <div class="divider write-in" style="animation-delay:1.9s">
+      <span class="divider-text">§7. CORS</span>
+    </div>
+
+    <div class="section write-in" style="animation-delay:2.0s">
+      <div class="section-title">
+        <i class="lucide-globe" style="color:var(--ink-red);margin-right:6px;"></i>CORS 跨域资源共享
+        <span class="marker-underline"></span>
+      </div>
+      <div class="content">
+        <p><strong>什么是同源策略？</strong></p>
+        <p>浏览器默认限制<strong>跨域读响应</strong>。<span class="highlight">同源 = 协议 + 域名 + 端口都相同。</span></p>
+
+        <div class="flow-box" style="margin:1rem 0;">
+          <div class="flow-item"><span class="blue-text">协议</span></div>
+          <span class="flow-arrow">+</span>
+          <div class="flow-item"><span class="purple-text">域名</span></div>
+          <span class="flow-arrow">+</span>
+          <div class="flow-item"><span class="orange-text">端口</span></div>
+          <span class="flow-arrow">=</span>
+          <div class="flow-item"><strong>同源</strong></div>
+        </div>
+
+        <p style="margin-top:0.8rem;"><strong>CORS 是什么？</strong></p>
+        <p>CORS 是服务器通过响应头<strong>主动放行</strong>跨域请求的机制：</p>
+        <div class="code-block"><span class="code-keyword">Access-Control-Allow-Origin</span>: *                    <span class="code-comment">← 允许所有域（不安全！）</span>
+<span class="code-keyword">Access-Control-Allow-Origin</span>: https://trusted.com  <span class="code-comment">← 仅允许指定域</span>
+<span class="code-keyword">Access-Control-Allow-Credentials</span>: true            <span class="code-comment">← 允许携带 Cookie</span></div>
+
+        <div class="attack-flow">
+          <p style="margin-bottom:0.5rem;"><strong><i class="lucide-shield-alert" style="margin-right:6px;"></i>安全视角：CORS 配置错误</strong></p>
+          <div class="attack-step">
+            <span class="step-num">1</span>
+            <span>服务器设置 <span class="code-term">Access-Control-Allow-Origin: *</span> + <span class="code-term">Allow-Credentials: true</span></span>
+          </div>
+          <div class="attack-step">
+            <span class="step-num">2</span>
+            <span>恶意网站通过 JS 读取用户的跨域敏感数据</span>
+          </div>
+          <div class="attack-step">
+            <span class="step-num">3</span>
+            <span>导致用户隐私泄露</span>
+          </div>
+        </div>
+
+        <p style="margin-top:0.8rem;"><strong>预检请求（Preflight）：</strong></p>
+        <p>某些跨域请求会先发 <span class="code-term">OPTIONS</span> 请求，询问服务器是否允许该操作。浏览器收到允许的响应后，才发送实际请求。</p>
+      </div>
+    </div>
+
+    <!-- ============ 8. Content-Type ============ -->
+    <div class="divider write-in" style="animation-delay:2.1s">
+      <span class="divider-text">§8. Content-Type</span>
+    </div>
+
+    <div class="section write-in" style="animation-delay:2.2s">
+      <div class="section-title">
+        <i class="lucide-file-text" style="color:var(--ink-red);margin-right:6px;"></i>常见 Content-Type
+        <span class="marker-underline"></span>
+      </div>
+      <div class="content">
+        <p><span class="code-term">Content-Type</span> 告诉接收方<strong>数据是什么格式</strong>，服务端据此解析请求体。</p>
+
+        <div class="os-grid" style="grid-template-columns: repeat(2, 1fr);">
+          <div class="os-item">
+            <div style="text-align:left;padding:0.5rem;">
+              <span class="badge blue" style="display:block;margin-bottom:4px;">form-urlencoded</span>
+              <small>传统表单提交</small><br>
+              <span class="code-term" style="font-size:0.85rem;">name=alice&age=18</span>
+            </div>
+          </div>
+          <div class="os-item">
+            <div style="text-align:left;padding:0.5rem;">
+              <span class="badge green" style="display:block;margin-bottom:4px;">multipart/form-data</span>
+              <small>文件上传</small><br>
+              <small>包含文件二进制数据</small>
+            </div>
+          </div>
+          <div class="os-item">
+            <div style="text-align:left;padding:0.5rem;">
+              <span class="badge purple" style="display:block;margin-bottom:4px;">application/json</span>
+              <small>API 常用</small><br>
+              <span class="code-term" style="font-size:0.85rem;">{"name":"alice"}</span>
+            </div>
+          </div>
+          <div class="os-item">
+            <div style="text-align:left;padding:0.5rem;">
+              <span class="badge orange" style="display:block;margin-bottom:4px;">text/html</span>
+              <small>HTML 页面</small><br>
+              <span class="code-term" style="font-size:0.85rem;">&lt;html&gt;...&lt;/html&gt;</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="big-warning" style="margin-top:1rem;">
+          <i class="lucide-alert-triangle" style="margin-right:8px;"></i>
+          Content-Type 篡改是常见的攻击手段！例如将 JSON 请求改为 form-urlencoded 可能绕过 WAF 或触发不同的解析路径。
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 9. 实战命令 ============ -->
+    <div class="divider write-in" style="animation-delay:2.3s">
+      <span class="divider-text">§9. 实战命令</span>
+    </div>
+
+    <div class="section write-in" style="animation-delay:2.4s">
+      <div class="section-title">
+        <i class="lucide-terminal" style="color:var(--ink-red);margin-right:6px;"></i>curl 实战命令
+        <span class="marker-underline"></span>
+      </div>
+      <div class="content">
+        <div class="code-block"><span class="code-comment"># 只看响应头（探测服务器信息）</span>
+<span class="code-keyword">curl -I</span> https://example.com</div>
+
+        <div class="code-block"><span class="code-comment"># 查看完整请求/响应过程（调试常用）</span>
+<span class="code-keyword">curl -v</span> https://example.com</div>
+
+        <div class="code-block"><span class="code-comment"># 发送 JSON POST 请求</span>
+<span class="code-keyword">curl -X POST</span> -H <span class="code-string">"Content-Type: application/json"</span> \
+  -d <span class="code-string">'{"x":1}'</span> https://example.com/api</div>
+
+        <div class="code-block"><span class="code-comment"># 发送表单 POST 请求</span>
+<span class="code-keyword">curl -X POST</span> -d <span class="code-string">"name=alice&age=18"</span> https://example.com/form</div>
+
+        <div class="code-block"><span class="code-comment"># 跟随重定向</span>
+<span class="code-keyword">curl -L</span> https://example.com</div>
+
+        <div class="fix-box" style="margin-top:1rem;">
+          <div class="fix-row">
+            <span class="fix-icon"><i class="lucide-lightbulb"></i></span>
+            <span><strong>技巧：</strong><span class="code-term">curl -v</span> 是安全测试中最常用的命令，可以看到完整的请求头和响应头，帮助发现隐藏的安全问题。</span>
+          </div>
+          <div class="fix-row">
+            <span class="fix-icon"><i class="lucide-lightbulb"></i></span>
+            <span><strong>技巧：</strong>用 <span class="code-term">--proxy http://127.0.0.1:8080</span> 配合 Burp Suite 抓包分析。</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 10. 新手自查清单 ============ -->
+    <div class="divider write-in" style="animation-delay:2.5s">
+      <span class="divider-text">自查清单</span>
+    </div>
+
+    <div class="section write-in" style="animation-delay:2.6s">
+      <div class="section-title">
+        <i class="lucide-clipboard-check" style="color:var(--ink-red);margin-right:6px;"></i>新手自查清单
+        <span class="marker-underline"></span>
+      </div>
+      <div class="content">
+        <p>学完本篇后，你应该能回答以下问题：</p>
+        <div class="safe-box">
+          <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>一个 URL 中哪些部分会发给服务器？哪些不会？</span></div>
+          <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>HTTP 请求由哪三部分组成？</span></div>
+          <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>GET 和 POST 有什么区别？什么时候用哪个？</span></div>
+          <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>401 和 403 有什么区别？</span></div>
+          <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>Cookie 的 HttpOnly / Secure / SameSite 分别防什么？</span></div>
+          <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>Session 和 Token 各有什么优缺点？</span></div>
+          <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>为什么浏览器有同源策略？CORS 是怎么绕过它的？</span></div>
+          <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>能用 curl 发送 GET 和 POST 请求吗？</span></div>
+          <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>Content-Type 的作用是什么？</span></div>
+          <div class="safe-row"><span class="safe-check"><i class="lucide-square"></i></span><span>如果你看到一个 502 错误，可能是什么原因？</span></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    // 初始化 Lucide 图标
+    if (typeof lucide !== 'undefined') {
+      lucide.createIcons();
+    }
+
+    // 滚动动画观察器
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.style.animationPlayState = 'running';
+        }
+      });
+    }, { threshold: 0.1 });
+    document.querySelectorAll('.write-in').forEach(el => {
+      el.style.animationPlayState = 'paused';
+      observer.observe(el);
+    });
+    // 确保首屏元素可见
+    setTimeout(() => {
+      document.querySelectorAll('.write-in').forEach(el => {
+        el.style.animationPlayState = 'running';
+      });
+    }, 100);
+  });
+</script>
+</body>
+</html>

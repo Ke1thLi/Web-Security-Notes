@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HTTPS/TLS——Web 通信的加密层</title>
+<link href="https://fonts.googleapis.com/css2?family=Kalam:wght@300;400;700&family=Patrick+Hand&family=Zeyada&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/lucide-static@latest/font/lucide.min.css" rel="stylesheet">
+<style>
+  :root {
+    --paper-bg: #fdf6e3;
+    --paper-dark: #f5ecd3;
+    --paper-line: #e8e0cc;
+    --ink-black: #2c2c2c;
+    --ink-red: #c0392b;
+    --ink-blue: #2980b9;
+    --ink-green: #27ae60;
+    --ink-purple: #8e44ad;
+    --ink-orange: #e67e22;
+    --highlight-yellow: rgba(255, 235, 59, 0.35);
+    --highlight-pink: rgba(255, 105, 180, 0.25);
+    --highlight-green: rgba(46, 204, 113, 0.2);
+    --highlight-orange: rgba(255, 152, 0, 0.2);
+    --tape: rgba(255, 255, 255, 0.45);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #3d3d3d;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 40px 20px;
+    font-family: 'Kalam', cursive;
+    overflow-x: hidden;
+  }
+
+  .desk {
+    position: relative;
+    width: 100%;
+    max-width: 920px;
+  }
+
+  .notebook {
+    position: relative;
+    background: var(--paper-bg);
+    background-image:
+      linear-gradient(90deg, transparent 79px, #e8d5b5 79px, #e8d5b5 81px, transparent 81px),
+      linear-gradient(var(--paper-line) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 2.4rem;
+    background-position: 0 0, 0 0;
+    border-radius: 4px;
+    box-shadow:
+      0 1px 2px rgba(0,0,0,0.15),
+      0 4px 8px rgba(0,0,0,0.12),
+      0 8px 16px rgba(0,0,0,0.1),
+      0 16px 32px rgba(0,0,0,0.08),
+      15px 25px 40px rgba(0,0,0,0.15);
+    padding: 3rem 2.5rem 3rem 6rem;
+    line-height: 2.4rem;
+    color: var(--ink-black);
+    transform: rotate(-0.3deg);
+    animation: paperFloat 6s ease-in-out infinite;
+  }
+
+  @keyframes paperFloat {
+    0%, 100% { transform: rotate(-0.3deg) translateY(0); }
+    50% { transform: rotate(-0.1deg) translateY(-3px); }
+  }
+
+  /* ===== 螺旋装订 ===== */
+  .spiral-holes {
+    position: absolute;
+    left: 20px;
+    top: 0;
+    bottom: 0;
+    width: 50px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    padding: 2rem 0;
+  }
+
+  .hole {
+    width: 14px;
+    height: 14px;
+    background: #3d3d3d;
+    border-radius: 50%;
+    box-shadow: inset 1px 1px 2px rgba(0,0,0,0.5);
+    position: relative;
+  }
+
+  .hole::after {
+    content: '';
+    position: absolute;
+    top: -4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 28px;
+    height: 6px;
+    background: linear-gradient(180deg, #888 0%, #bbb 50%, #888 100%);
+    border-radius: 3px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+  }
+
+  /* ===== 装饰元素 ===== */
+  .tape {
+    position: absolute;
+    width: 120px;
+    height: 35px;
+    background: var(--tape);
+    opacity: 0.6;
+    transform: rotate(-3deg);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    backdrop-filter: blur(1px);
+  }
+
+  .tape.top-left {
+    top: -12px;
+    left: 40px;
+    transform: rotate(-4deg);
+  }
+
+  .tape.top-right {
+    top: -10px;
+    right: 60px;
+    transform: rotate(3deg);
+    width: 100px;
+  }
+
+  .paperclip {
+    position: absolute;
+    top: 40px;
+    right: 30px;
+    width: 30px;
+    height: 70px;
+    border: 3px solid #b0b0b0;
+    border-radius: 0 0 15px 15px;
+    border-top: none;
+    transform: rotate(-5deg);
+    box-shadow: 2px 2px 4px rgba(0,0,0,0.15);
+    z-index: 10;
+  }
+
+  .paperclip::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 6px;
+    width: 12px;
+    height: 25px;
+    border: 3px solid #b0b0b0;
+    border-bottom: none;
+    border-radius: 15px 15px 0 0;
+  }
+
+  .coffee-stain {
+    position: absolute;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    border: 3px solid rgba(139, 90, 43, 0.12);
+    box-shadow:
+      0 0 0 8px rgba(139, 90, 43, 0.06),
+      0 0 0 16px rgba(139, 90, 43, 0.03);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .coffee-stain.one { bottom: 60px; right: 40px; }
+  .coffee-stain.two { top: 200px; left: 100px; opacity: 0.5; }
+
+  .folded-corner {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 50px;
+    height: 50px;
+    background: linear-gradient(135deg, transparent 50%, var(--paper-dark) 50%);
+    border-bottom-right-radius: 4px;
+    box-shadow: -2px -2px 4px rgba(0,0,0,0.08);
+  }
+
+  .doodle {
+    position: absolute;
+    pointer-events: none;
+    opacity: 0.7;
+  }
+
+  /* ===== 标题系统 ===== */
+  .title {
+    font-family: 'Zeyada', cursive;
+    font-size: 3.2rem;
+    font-weight: 700;
+    color: var(--ink-black);
+    margin-bottom: 0.5rem;
+    line-height: 1.2;
+    position: relative;
+    display: inline-block;
+  }
+
+  .title-underline {
+    position: absolute;
+    bottom: 2px;
+    left: -5px;
+    right: -10px;
+    height: 8px;
+    background: var(--highlight-yellow);
+    z-index: -1;
+    border-radius: 4px;
+    transform: rotate(-1deg);
+  }
+
+  .subtitle {
+    font-family: 'Patrick Hand', cursive;
+    font-size: 1.3rem;
+    color: var(--ink-blue);
+    margin-bottom: 1.5rem;
+    transform: rotate(-0.5deg);
+  }
+
+  .date-badge {
+    display: inline-block;
+    font-size: 0.95rem;
+    color: var(--ink-blue);
+    margin-bottom: 1.5rem;
+    transform: rotate(-1deg);
+  }
+
+  /* ===== 段落系统 ===== */
+  .section {
+    margin-bottom: 2rem;
+    position: relative;
+  }
+
+  .section-title {
+    font-family: 'Patrick Hand', cursive;
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--ink-red);
+    margin-bottom: 0.5rem;
+    display: inline-block;
+    position: relative;
+  }
+
+  .section-title .marker-underline {
+    position: absolute;
+    bottom: 0;
+    left: -3px;
+    right: -5px;
+    height: 4px;
+    background: var(--ink-red);
+    opacity: 0.3;
+    border-radius: 2px;
+  }
+
+  .content {
+    font-size: 1.15rem;
+    text-align: justify;
+    position: relative;
+  }
+
+  /* ===== 文字高亮 ===== */
+  .highlight {
+    background: var(--highlight-yellow);
+    padding: 0 3px;
+    border-radius: 2px;
+  }
+
+  .highlight-pink {
+    background: var(--highlight-pink);
+    padding: 0 3px;
+    border-radius: 2px;
+  }
+
+  .highlight-green {
+    background: var(--highlight-green);
+    padding: 0 3px;
+    border-radius: 2px;
+  }
+
+  .highlight-orange {
+    background: var(--highlight-orange);
+    padding: 0 3px;
+    border-radius: 2px;
+  }
+
+  /* ===== 彩色文字 ===== */
+  .red-text { color: var(--ink-red); font-weight: 700; }
+  .blue-text { color: var(--ink-blue); }
+  .green-text { color: var(--ink-green); }
+  .purple-text { color: var(--ink-purple); }
+  .orange-text { color: var(--ink-orange); font-weight: 700; }
+
+  /* ===== 下划线样式 ===== */
+  .underline-wavy {
+    text-decoration: underline;
+    text-decoration-style: wavy;
+    text-decoration-color: var(--ink-red);
+    text-underline-offset: 3px;
+  }
+
+  .double-underline {
+    border-bottom: 3px double var(--ink-red);
+    padding-bottom: 1px;
+  }
+
+  /* ===== 代码术语 ===== */
+  .code-term {
+    font-family: 'Courier New', monospace;
+    font-size: 0.95em;
+    background: rgba(0,0,0,0.06);
+    padding: 0 4px;
+    border-radius: 3px;
+    border-bottom: 1.5px solid var(--ink-purple);
+  }
+
+  /* ===== 代码块 ===== */
+  .code-block {
+    display: block;
+    margin: 0.8rem 0;
+    padding: 0.8rem 1rem;
+    background: #2d2d2d;
+    color: #f8f8f2;
+    border-radius: 8px;
+    font-family: 'Courier New', monospace;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    overflow-x: auto;
+    box-shadow: 3px 3px 8px rgba(0,0,0,0.2);
+    transform: rotate(0.3deg);
+    position: relative;
+  }
+
+  .code-block::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    left: 15px;
+    width: 50px;
+    height: 12px;
+    background: rgba(255,255,255,0.3);
+    border: 1px solid rgba(0,0,0,0.1);
+    transform: rotate(-2deg);
+  }
+
+  .code-comment { color: #75715e; }
+  .code-keyword { color: #66d9ef; }
+  .code-string { color: #a6e22e; }
+
+  /* ===== 标签系统 ===== */
+  .badge {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    background: var(--ink-red);
+    color: #fff;
+    border-radius: 4px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    margin-right: 0.3rem;
+  }
+
+  .badge.blue { background: var(--ink-blue); }
+  .badge.green { background: var(--ink-green); }
+  .badge.purple { background: var(--ink-purple); }
+  .badge.orange { background: var(--ink-orange); }
+
+  /* ===== 版本/年份徽章 ===== */
+  .version-badge, .year-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.8rem;
+    background: linear-gradient(135deg, rgba(192,57,43,0.1) 0%, rgba(231,76,60,0.05) 100%);
+    border: 2px solid var(--ink-red);
+    border-radius: 8px;
+    font-size: 1.1rem;
+    color: var(--ink-red);
+    font-weight: 700;
+    margin: 0.5rem 0;
+    transform: rotate(-1deg);
+  }
+
+  .version-number, .year-number {
+    font-size: 1.4rem;
+    font-family: 'Zeyada', cursive;
+  }
+
+  /* ===== 警告框 ===== */
+  .big-warning {
+    margin: 1.5rem 0;
+    padding: 1rem 1.5rem;
+    background: repeating-linear-gradient(
+      45deg,
+      rgba(255,235,59,0.15),
+      rgba(255,235,59,0.15) 10px,
+      rgba(255,235,59,0.25) 10px,
+      rgba(255,235,59,0.25) 20px
+    );
+    border: 2px solid var(--ink-red);
+    border-radius: 8px;
+    text-align: center;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--ink-red);
+    transform: rotate(0.5deg);
+    position: relative;
+  }
+
+  .big-warning::before,
+  .big-warning::after {
+    content: '!!!';
+    position: absolute;
+    font-size: 1rem;
+    color: var(--ink-red);
+    opacity: 0.6;
+  }
+
+  .big-warning::before { top: 5px; left: 10px; }
+  .big-warning::after { bottom: 5px; right: 10px; }
+
+  /* ===== 紧急警告框 ===== */
+  .urgent-box {
+    margin: 1.5rem 0;
+    padding: 1rem 1.5rem;
+    background: repeating-linear-gradient(
+      -45deg,
+      rgba(231,76,60,0.1),
+      rgba(231,76,60,0.1) 10px,
+      rgba(231,76,60,0.2) 10px,
+      rgba(231,76,60,0.2) 20px
+    );
+    border: 3px solid var(--ink-red);
+    border-radius: 8px;
+    text-align: center;
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--ink-red);
+    transform: rotate(-0.5deg);
+    position: relative;
+  }
+
+  /* ===== 便签 ===== */
+  .side-note {
+    position: absolute;
+    right: -40px;
+    top: 0;
+    width: 140px;
+    padding: 0.6rem;
+    background: #fff9c4;
+    border: 1px solid #f0e68c;
+    box-shadow: 3px 3px 8px rgba(0,0,0,0.12);
+    font-size: 0.9rem;
+    line-height: 1.4;
+    color: var(--ink-black);
+    transform: rotate(4deg);
+    z-index: 5;
+  }
+
+  .side-note::before {
+    content: '';
+    position: absolute;
+    top: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 40px;
+    height: 14px;
+    background: rgba(255,255,255,0.5);
+    border: 1px solid rgba(0,0,0,0.08);
+  }
+
+  .side-note.left {
+    right: auto;
+    left: 150px;
+    transform: rotate(-3deg);
+    background: #ffcdd2;
+    border-color: #ef9a9a;
+  }
+
+  .side-note.blue {
+    background: #bbdefb;
+    border-color: #90caf9;
+    transform: rotate(2deg);
+  }
+
+  .side-note.green {
+    background: #c8e6c9;
+    border-color: #a5d6a7;
+    transform: rotate(-2deg);
+  }
+
+  .side-note.purple {
+    background: #e1bee7;
+    border-color: #ce93d8;
+    transform: rotate(3deg);
+  }
+
+  /* ===== 流程图 ===== */
+  .flow-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin: 0.8rem 0;
+    padding: 0.6rem 1rem;
+    background: rgba(255,255,255,0.4);
+    border: 2px dashed var(--ink-blue);
+    border-radius: 8px;
+    transform: rotate(0.5deg);
+  }
+
+  .flow-item {
+    display: inline-block;
+    padding: 0.2rem 0.6rem;
+    background: #fff;
+    border: 1.5px solid var(--ink-black);
+    border-radius: 6px;
+    font-size: 1rem;
+    box-shadow: 2px 2px 0 rgba(0,0,0,0.1);
+    position: relative;
+  }
+
+  .flow-arrow {
+    font-size: 1.3rem;
+    color: var(--ink-red);
+  }
+
+  /* ===== 对比框 ===== */
+  .compare-box {
+    margin: 1rem 0;
+    padding: 1rem 1.2rem;
+    background: linear-gradient(135deg, rgba(41,128,185,0.08) 0%, rgba(52,152,219,0.05) 100%);
+    border-left: 4px solid var(--ink-blue);
+    border-radius: 0 8px 8px 0;
+    transform: rotate(-0.2deg);
+  }
+
+  .compare-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.8rem;
+    margin-bottom: 0.8rem;
+    font-size: 1.1rem;
+  }
+
+  .compare-row:last-child { margin-bottom: 0; }
+
+  .compare-label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 70px;
+    height: 28px;
+    background: var(--ink-blue);
+    color: #fff;
+    border-radius: 4px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .compare-label.old { background: var(--ink-purple); }
+  .compare-label.new { background: var(--ink-green); }
+
+  /* ===== 攻击链/步骤 ===== */
+  .attack-flow, .attack-path {
+    margin: 1rem 0;
+    padding: 1rem 1.2rem;
+    background: linear-gradient(135deg, rgba(192,57,43,0.08) 0%, rgba(231,76,60,0.05) 100%);
+    border-left: 4px solid var(--ink-red);
+    border-radius: 0 8px 8px 0;
+    transform: rotate(-0.3deg);
+  }
+
+  .attack-step, .attack-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    margin-bottom: 0.6rem;
+    font-size: 1.1rem;
+  }
+
+  .attack-step:last-child, .attack-row:last-child { margin-bottom: 0; }
+
+  .step-num, .attack-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 26px;
+    background: var(--ink-red);
+    color: #fff;
+    border-radius: 50%;
+    font-size: 0.85rem;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  /* ===== 问题框 ===== */
+  .question-box {
+    margin: 1rem 0;
+    padding: 1rem;
+    background: rgba(41,128,185,0.08);
+    border: 2px solid var(--ink-blue);
+    border-radius: 8px;
+    position: relative;
+    transform: rotate(0.3deg);
+  }
+
+  .question-box::before {
+    content: '?';
+    position: absolute;
+    top: -15px;
+    left: 15px;
+    width: 30px;
+    height: 30px;
+    background: var(--ink-blue);
+    color: #fff;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 1.1rem;
+  }
+
+  /* ===== 安全状态框 ===== */
+  .safe-box {
+    margin: 1rem 0;
+    padding: 1rem 1.2rem;
+    background: linear-gradient(135deg, rgba(39,174,96,0.08) 0%, rgba(46,204,113,0.05) 100%);
+    border-left: 4px solid var(--ink-green);
+    border-radius: 0 8px 8px 0;
+    transform: rotate(-0.2deg);
+  }
+
+  .safe-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    margin-bottom: 0.5rem;
+    font-size: 1.05rem;
+  }
+
+  .safe-row:last-child { margin-bottom: 0; }
+
+  .safe-check {
+    color: var(--ink-green);
+    font-weight: 700;
+    font-size: 1.2rem;
+    flex-shrink: 0;
+  }
+
+  /* ===== 修复方案框 ===== */
+  .fix-box, .update-box {
+    margin: 1rem 0;
+    padding: 1rem 1.2rem;
+    background: linear-gradient(135deg, rgba(41,128,185,0.08) 0%, rgba(52,152,219,0.05) 100%);
+    border-left: 4px solid var(--ink-blue);
+    border-radius: 0 8px 8px 0;
+    transform: rotate(0.2deg);
+  }
+
+  .fix-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    margin-bottom: 0.5rem;
+    font-size: 1.05rem;
+  }
+
+  .fix-row:last-child { margin-bottom: 0; }
+
+  .fix-icon {
+    color: var(--ink-blue);
+    font-weight: 700;
+    font-size: 1.2rem;
+    flex-shrink: 0;
+  }
+
+  /* ===== 配置框 ===== */
+  .config-box {
+    margin: 1rem 0;
+    padding: 1rem 1.2rem;
+    background: linear-gradient(135deg, rgba(142,68,173,0.08) 0%, rgba(155,89,182,0.05) 100%);
+    border-left: 4px solid var(--ink-purple);
+    border-radius: 0 8px 8px 0;
+    transform: rotate(0.2deg);
+    font-family: 'Courier New', monospace;
+    font-size: 0.95rem;
+    line-height: 1.8;
+  }
+
+  .config-tag {
+    display: inline-block;
+    padding: 0.1rem 0.4rem;
+    background: var(--ink-purple);
+    color: #fff;
+    border-radius: 3px;
+    font-size: 0.85rem;
+  }
+
+  /* ===== 菜单路径 ===== */
+  .menu-path {
+    display: inline-block;
+    padding: 0.3rem 0.8rem;
+    background: linear-gradient(135deg, #f5f5f5 0%, #e0e0e0 100%);
+    border: 2px solid #bdbdbd;
+    border-radius: 6px;
+    font-family: 'Courier New', monospace;
+    font-size: 0.95rem;
+    box-shadow: 2px 2px 0 rgba(0,0,0,0.1);
+    transform: rotate(-0.5deg);
+  }
+
+  /* ===== 网格布局 ===== */
+  .os-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+    margin: 0.8rem 0;
+    padding: 0.8rem;
+    background: rgba(255,255,255,0.4);
+    border: 2px dashed var(--ink-red);
+    border-radius: 8px;
+    transform: rotate(0.3deg);
+  }
+
+  .os-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.4rem 0.3rem;
+    background: #fff;
+    border: 1.5px solid var(--ink-black);
+    border-radius: 6px;
+    font-size: 0.95rem;
+    box-shadow: 2px 2px 0 rgba(0,0,0,0.1);
+    text-align: center;
+  }
+
+  .os-item.danger {
+    border-color: var(--ink-red);
+    color: var(--ink-red);
+    font-weight: 700;
+  }
+
+  /* ===== 总结框 ===== */
+  .summary-box {
+    margin: 1.5rem 0;
+    padding: 1.5rem;
+    background: linear-gradient(135deg, rgba(41,128,185,0.08) 0%, rgba(52,152,219,0.05) 100%);
+    border: 2px solid var(--ink-blue);
+    border-radius: 8px;
+    transform: rotate(0.3deg);
+  }
+
+  .summary-title {
+    font-family: 'Patrick Hand', cursive;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--ink-blue);
+    margin-bottom: 0.8rem;
+    text-align: center;
+  }
+
+  /* ===== 信任三角 ===== */
+  .trust-triangle {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 1rem;
+    margin: 1rem 0;
+    flex-wrap: wrap;
+  }
+
+  .trust-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0.6rem 1rem;
+    background: #fff;
+    border: 2px solid var(--ink-black);
+    border-radius: 8px;
+    box-shadow: 2px 2px 0 rgba(0,0,0,0.1);
+    min-width: 100px;
+  }
+
+  .trust-label {
+    font-size: 0.85rem;
+    color: #666;
+    margin-bottom: 0.2rem;
+  }
+
+  .trust-value {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--ink-red);
+  }
+
+  /* ===== 分割线 ===== */
+  .divider {
+    margin: 2rem 0;
+    text-align: center;
+    position: relative;
+  }
+
+  .divider::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 20%;
+    right: 20%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--ink-red), transparent);
+  }
+
+  .divider-text {
+    display: inline-block;
+    padding: 0 1rem;
+    background: var(--paper-bg);
+    position: relative;
+    font-family: 'Zeyada', cursive;
+    font-size: 1.6rem;
+    color: var(--ink-red);
+    font-weight: 700;
+  }
+
+  /* ===== 标记符号 ===== */
+  .check-mark { color: var(--ink-green); font-weight: 700; }
+  .cross-mark { color: var(--ink-red); font-weight: 700; }
+  .star-mark { color: var(--ink-red); font-size: 1.3rem; vertical-align: middle; }
+
+  /* ===== 入场动画 ===== */
+  .write-in {
+    opacity: 0;
+    transform: translateY(8px);
+    animation: writeIn 0.6s ease forwards;
+  }
+
+  @keyframes writeIn {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* ===== 响应式 ===== */
+  @media (max-width: 768px) {
+    .notebook {
+      padding: 2rem 1.5rem 2rem 4rem;
+      background-position: 0 0, 0 0;
+      background-image:
+        linear-gradient(90deg, transparent 59px, #e8d5b5 59px, #e8d5b5 61px, transparent 61px),
+        linear-gradient(var(--paper-line) 1px, transparent 1px);
+    }
+    .title { font-size: 2.2rem; }
+    .content { font-size: 1rem; }
+    .side-note, .side-note.left, .side-note.blue, .side-note.green, .side-note.purple {
+      position: relative;
+      right: auto;
+      left: auto;
+      width: 100%;
+      margin: 0.5rem 0;
+      transform: rotate(1deg);
+    }
+    .os-grid { grid-template-columns: repeat(2, 1fr); }
+    .trust-triangle { flex-direction: column; }
+    .spiral-holes { left: 12px; width: 40px; }
+    .hole { width: 10px; height: 10px; }
+    .hole::after { width: 22px; height: 5px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="desk">
+  <div class="notebook">
+    <!-- 螺旋装订孔 -->
+    <div class="spiral-holes">
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+    </div>
+
+    <!-- 装饰元素 -->
+    <div class="tape top-left"></div>
+    <div class="tape top-right"></div>
+    <div class="paperclip"></div>
+    <div class="coffee-stain one"></div>
+    <div class="coffee-stain two"></div>
+    <div class="folded-corner"></div>
+
+    <!-- 装饰图标（Lucide SVG） -->
+    <div class="doodle" style="top:60px;right:70px;font-size:2.2rem;transform:rotate(12deg);opacity:0.12;color:var(--ink-blue);"><i class="lucide-shield"></i></div>
+    <div class="doodle" style="bottom:180px;left:60px;font-size:1.8rem;transform:rotate(-8deg);opacity:0.1;color:var(--ink-green);"><i class="lucide-lock"></i></div>
+    <div class="doodle" style="top:300px;right:50px;font-size:1.6rem;transform:rotate(18deg);opacity:0.1;color:var(--ink-red);"><i class="lucide-alert-triangle"></i></div>
+
+    <!-- ===== 笔记标题 ===== -->
+    <div class="title write-in" style="animation-delay:0.1s">
+      HTTPS/TLS——Web 通信的加密层
+      <div class="title-underline"></div>
+    </div>
+
+    <!-- ===== 副标题/日期 ===== -->
+    <div class="subtitle write-in" style="animation-delay:0.3s">
+      <i class="lucide-user" style="font-size:1.1rem;vertical-align:middle;"></i> 网络安全团队新人培训笔记
+      &nbsp;&nbsp;&nbsp;
+      <span class="badge purple">计算机网络</span>
+      <span class="badge orange">TLS 1.3</span>
+    </div>
+
+    <!-- ===== 1. 为什么重要 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:0.5s">
+        <i class="lucide-shield-alert" style="font-size:1.3rem;vertical-align:middle;"></i> 一、为什么 HTTPS/TLS 重要？
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:0.6s">
+        HTTPS 是现代 Web 的<span class="highlight">安全标配</span>。不理解 TLS 的工作原理，就无法理解以下关键场景：
+      </div>
+      <div class="compare-box write-in" style="animation-delay:0.7s">
+        <div class="compare-row">
+          <span class="badge red" style="min-width:28px;text-align:center;">1</span>
+          为什么"浏览器显示安全但实际不安全"？
+        </div>
+        <div class="compare-row">
+          <span class="badge red" style="min-width:28px;text-align:center;">2</span>
+          中间人攻击是怎么工作的？
+        </div>
+        <div class="compare-row">
+          <span class="badge red" style="min-width:28px;text-align:center;">3</span>
+          证书错误为什么不能忽视？
+        </div>
+        <div class="compare-row">
+          <span class="badge red" style="min-width:28px;text-align:center;">4</span>
+          CDN/WAF 对安全架构的影响是什么？
+        </div>
+      </div>
+      <div class="big-warning write-in" style="animation-delay:0.8s">
+        <i class="lucide-alert-triangle" style="font-size:1.2rem;vertical-align:middle;"></i>
+        不理解 TLS = 不理解现代 Web 安全！
+      </div>
+    </div>
+
+    <!-- ===== 2. 学习目标 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:1.1s">
+        <i class="lucide-target" style="font-size:1.3rem;vertical-align:middle;"></i> 二、学习目标
+        <div class="marker-underline"></div>
+      </div>
+      <div class="safe-box write-in" style="animation-delay:1.2s">
+        <div class="safe-row"><span class="safe-check">&#10004;</span> 能解释 HTTPS 和 HTTP 的区别</div>
+        <div class="safe-row"><span class="safe-check">&#10004;</span> 能描述 TLS 握手的基本流程</div>
+        <div class="safe-row"><span class="safe-check">&#10004;</span> 能理解证书链的工作原理</div>
+        <div class="safe-row"><span class="safe-check">&#10004;</span> 能解释浏览器为什么信任某个网站的证书</div>
+        <div class="safe-row"><span class="safe-check">&#10004;</span> 能识别中间人攻击的场景</div>
+        <div class="safe-row"><span class="safe-check">&#10004;</span> 能说出 HSTS 的作用</div>
+      </div>
+    </div>
+
+    <div class="divider write-in" style="animation-delay:1.4s">
+      <span class="divider-text">&#10140; 核心知识 &#10140;</span>
+    </div>
+
+    <!-- ===== 3. HTTPS = HTTP + TLS ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:1.5s">
+        <i class="lucide-lock" style="font-size:1.3rem;vertical-align:middle;"></i> 三、HTTPS = HTTP + TLS
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:1.6s">
+        <span class="code-term">HTTP</span> 是<span class="red-text">明文传输</span>的，网络路径上的任何人都能监听、篡改数据。<br>
+        <span class="code-term">HTTPS</span> 在 TCP 和 HTTP 之间加了一层 <span class="highlight">TLS</span>（Transport Layer Security，传输层安全协议）。
+      </div>
+      <div class="compare-box write-in" style="animation-delay:1.7s">
+        <div class="compare-row">
+          <span class="compare-label old">HTTP</span>
+          <span>明文传输，无身份认证，数据可被篡改</span>
+        </div>
+        <div class="compare-row">
+          <span class="compare-label new">HTTPS</span>
+          <span>加密传输，双向认证，完整性保护</span>
+        </div>
+      </div>
+      <div class="trust-triangle write-in" style="animation-delay:1.8s">
+        <div class="trust-item">
+          <i class="lucide-eye-off" style="font-size:1.5rem;color:var(--ink-green);margin-bottom:0.3rem;"></i>
+          <span class="trust-label">加密</span>
+          <span class="trust-value" style="color:var(--ink-green);">防窃听</span>
+        </div>
+        <div class="trust-item">
+          <i class="lucide-user-check" style="font-size:1.5rem;color:var(--ink-blue);margin-bottom:0.3rem;"></i>
+          <span class="trust-label">身份认证</span>
+          <span class="trust-value" style="color:var(--ink-blue);">防冒充</span>
+        </div>
+        <div class="trust-item">
+          <i class="lucide-shield-check" style="font-size:1.5rem;color:var(--ink-purple);margin-bottom:0.3rem;"></i>
+          <span class="trust-label">完整性</span>
+          <span class="trust-value" style="color:var(--ink-purple);">防篡改</span>
+        </div>
+      </div>
+      <div class="side-note blue write-in" style="animation-delay:1.9s">
+        <i class="lucide-lightbulb" style="font-size:1rem;"></i>
+        默认端口：<br>
+        HTTP → <b>80</b><br>
+        HTTPS → <b>443</b>
+      </div>
+    </div>
+
+    <!-- ===== 4. 数字证书与信任链 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:2.2s">
+        <i class="lucide-key" style="font-size:1.3rem;vertical-align:middle;"></i> 四、数字证书与信任链
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:2.3s">
+        证书相当于网站的<span class="highlight">"身份证"</span>，包含以下关键信息：
+      </div>
+      <div class="fix-box write-in" style="animation-delay:2.4s">
+        <div class="fix-row"><span class="fix-icon"><i class="lucide-globe"></i></span><span><b>域名</b> — 这个证书是给哪个域名的</span></div>
+        <div class="fix-row"><span class="fix-icon"><i class="lucide-key"></i></span><span><b>公钥</b> — 用于加密通信的公钥</span></div>
+        <div class="fix-row"><span class="fix-icon"><i class="lucide-stamp"></i></span><span><b>颁发者</b> — 哪个 CA（证书颁发机构）签发的</span></div>
+        <div class="fix-row"><span class="fix-icon"><i class="lucide-calendar"></i></span><span><b>有效期</b> — 证书的有效时间范围</span></div>
+        <div class="fix-row"><span class="fix-icon"><i class="lucide-file-signature"></i></span><span><b>CA 签名</b> — 证明证书真实性的数字签名</span></div>
+      </div>
+
+      <div class="content write-in" style="animation-delay:2.5s" style="margin-top:1rem;">
+        <span class="star-mark">&#9733;</span> <b>证书链</b>的层级关系：
+      </div>
+      <div class="flow-box write-in" style="animation-delay:2.6s">
+        <span class="flow-item" style="border-color:var(--ink-red);"><i class="lucide-server" style="font-size:0.9rem;"></i> 服务器证书</span>
+        <span class="flow-arrow">&#10140;</span>
+        <span class="flow-item" style="border-color:var(--ink-orange);"><i class="lucide-link" style="font-size:0.9rem;"></i> 中间证书</span>
+        <span class="flow-arrow">&#10140;</span>
+        <span class="flow-item" style="border-color:var(--ink-green);"><i class="lucide-shield-check" style="font-size:0.9rem;"></i> 根证书</span>
+      </div>
+      <div class="content write-in" style="animation-delay:2.7s">
+        浏览器验证<span class="highlight-orange">两件事</span>：
+        <br><span class="check-mark">&#10004;</span> <b>域名匹配</b>：访问的域名 = 证书上的域名
+        <br><span class="check-mark">&#10004;</span> <b>信任链完整</b>：证书链能追溯到系统信任的<span class="highlight">根证书</span>
+      </div>
+      <div class="side-note write-in" style="animation-delay:2.8s">
+        <i class="lucide-alert-triangle" style="font-size:1rem;"></i>
+        如果系统被安装了<span class="red-text">恶意根证书</span>，中间人攻击就可能成功！
+      </div>
+      <div class="content write-in" style="animation-delay:2.9s">
+        <span class="star-mark">&#9733;</span> <b>根证书来源</b>：操作系统和浏览器<span class="highlight-green">内置</span>了全球可信 CA 的根证书。Windows 通过证书管理器管理，macOS 通过"钥匙串访问"管理。
+      </div>
+    </div>
+
+    <!-- ===== 5. TLS 握手流程 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:3.2s">
+        <i class="lucide-handshake" style="font-size:1.3rem;vertical-align:middle;"></i> 五、TLS 握手流程（简化版）
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:3.3s">
+        客户端和服务器在正式通信前，需要通过<span class="highlight">"握手"</span>协商加密参数：
+      </div>
+      <div class="attack-flow write-in" style="animation-delay:3.4s">
+        <div class="attack-step">
+          <span class="step-num">1</span>
+          <span><b>ClientHello</b> — 客户端发送支持的 TLS 版本、加密套件列表、随机数</span>
+        </div>
+        <div class="attack-step">
+          <span class="step-num">2</span>
+          <span><b>ServerHello + Certificate</b> — 服务器选定版本/套件，返回证书</span>
+        </div>
+        <div class="attack-step">
+          <span class="step-num">3</span>
+          <span><b>验证证书</b> — 客户端检查域名匹配、证书链完整性、有效期</span>
+        </div>
+        <div class="attack-step">
+          <span class="step-num">4</span>
+          <span><b>ClientKeyExchange</b> — 协商会话密钥（对称加密密钥）</span>
+        </div>
+        <div class="attack-step">
+          <span class="step-num">5</span>
+          <span><b>ChangeCipherSpec</b> — 双方切换到加密通信模式</span>
+        </div>
+        <div class="attack-step">
+          <span class="step-num">6</span>
+          <span><b>加密通信开始</b> — 后续所有数据均通过协商的密钥加密</span>
+        </div>
+      </div>
+      <div class="side-note green write-in" style="animation-delay:3.5s">
+        <i class="lucide-lightbulb" style="font-size:1rem;"></i>
+        TLS 1.3 将握手简化为 <b>1-RTT</b>（一次往返），甚至支持 <b>0-RTT</b> 恢复连接。
+      </div>
+      <div class="content write-in" style="animation-delay:3.6s">
+        <span class="star-mark">&#9733;</span> 握手的核心目的：<span class="highlight-pink">在不安全的网络上安全地交换密钥</span>，后续通信全部使用对称加密。
+      </div>
+    </div>
+
+    <!-- ===== 6. 安全关注点 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:3.9s">
+        <i class="lucide-shield-alert" style="font-size:1.3rem;vertical-align:middle;"></i> 六、安全关注点
+        <div class="marker-underline"></div>
+      </div>
+
+      <!-- MITM -->
+      <div class="content write-in" style="animation-delay:4.0s">
+        <span class="star-mark">&#9733;</span> <span class="red-text">中间人攻击（MITM）</span>
+      </div>
+      <div class="attack-path write-in" style="animation-delay:4.1s">
+        <div class="attack-row"><span class="attack-icon"><i class="lucide-eye" style="font-size:0.8rem;"></i></span><b>原理：</b>攻击者在客户端和服务器之间拦截通信</div>
+        <div class="attack-row"><span class="attack-icon"><i class="lucide-unlock" style="font-size:0.8rem;"></i></span><b>条件：</b>客户端信任被污染（恶意根证书）或忽略证书告警</div>
+        <div class="attack-row"><span class="attack-icon"><i class="lucide-traffic-cone" style="font-size:0.8rem;"></i></span><b>后果：</b>攻击者能看到所有"加密"通信内容</div>
+      </div>
+      <div class="fix-box write-in" style="animation-delay:4.2s">
+        <div class="fix-row"><span class="fix-icon"><i class="lucide-shield-check"></i></span><span>不要忽略浏览器证书告警</span></div>
+        <div class="fix-row"><span class="fix-icon"><i class="lucide-shield-check"></i></span><span>定期检查系统根证书列表</span></div>
+      </div>
+
+      <!-- 证书过期 -->
+      <div class="content write-in" style="animation-delay:4.3s" style="margin-top:0.5rem;">
+        <span class="star-mark">&#9733;</span> <span class="red-text">证书过期</span>
+      </div>
+      <div class="content write-in" style="animation-delay:4.4s">
+        证书有有效期（通常 <span class="highlight">90 天到 1 年</span>），过期后浏览器会显示"不安全"。<br>
+        安全意义：<span class="red-text">证书过期 = 身份认证失效</span>，不应继续访问。
+      </div>
+
+      <!-- TLS 终止 -->
+      <div class="content write-in" style="animation-delay:4.5s" style="margin-top:0.5rem;">
+        <span class="star-mark">&#9733;</span> <span class="orange-text">TLS 终止位置</span>
+      </div>
+      <div class="content write-in" style="animation-delay:4.6s">
+        CDN / WAF / 反向代理可能做 <span class="code-term">TLS 终止</span>（解密后再转发给后端）。<br>
+        安全意义：<span class="highlight-orange">后端内部流量可能被明文传输</span>，需要额外的内部加密保护。
+      </div>
+
+      <!-- HSTS -->
+      <div class="content write-in" style="animation-delay:4.7s" style="margin-top:0.5rem;">
+        <span class="star-mark">&#9733;</span> <span class="blue-text">HSTS（HTTP Strict Transport Security）</span>
+      </div>
+      <div class="content write-in" style="animation-delay:4.8s">
+        通过响应头 <span class="code-term">Strict-Transport-Security</span> 强制浏览器使用 HTTPS。
+      </div>
+      <div class="compare-box write-in" style="animation-delay:4.9s">
+        <div class="compare-row">
+          <span class="badge green">作用</span>
+          <span>防止<span class="red-text">降级攻击</span>，阻止攻击者将 HTTPS 降为 HTTP</span>
+        </div>
+        <div class="compare-row">
+          <span class="badge orange">局限</span>
+          <span><b>首次访问问题</b>：第一次访问时没有 HSTS 缓存，仍可能被降级攻击（需配合 HSTS Preload 列表）</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="divider write-in" style="animation-delay:5.1s">
+      <span class="divider-text">&#10140; 实战 &#10140;</span>
+    </div>
+
+    <!-- ===== 7. 加密套件 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:5.2s">
+        <i class="lucide-settings" style="font-size:1.3rem;vertical-align:middle;"></i> 七、加密套件（Cipher Suite）
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:5.3s">
+        示例套件：<span class="code-term">TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256</span>
+      </div>
+      <div class="config-box write-in" style="animation-delay:5.4s">
+        <div><span class="config-tag">ECDHE</span>&nbsp; 密钥交换 — 临时椭圆曲线 DH，提供<span class="highlight-green">前向安全性</span></div>
+        <div><span class="config-tag">RSA</span>&nbsp;&nbsp;&nbsp;&nbsp; 身份认证 — 使用 RSA 证书验证服务器身份</div>
+        <div><span class="config-tag">AES_128_GCM</span> 对称加密 — GCM 模式，同时保证机密性和完整性</div>
+        <div><span class="config-tag">SHA256</span>&nbsp; 哈希算法 — 用于消息认证码（MAC）</div>
+      </div>
+      <div class="big-warning write-in" style="animation-delay:5.5s">
+        <i class="lucide-alert-triangle" style="font-size:1.2rem;vertical-align:middle;"></i>
+        禁用 RC4 / DES / 3DES（已被破解）&nbsp;·&nbsp;禁用 CBC 模式（BEAST/Lucky13 攻击）&nbsp;·&nbsp;禁用 RSA 密钥交换（无前向安全性）
+      </div>
+      <div class="safe-box write-in" style="animation-delay:5.6s">
+        <div class="safe-row"><span class="safe-check">&#10004;</span> 优先选择 <b>ECDHE</b> — 即使私钥泄露，过去的通信也无法解密</div>
+        <div class="safe-row"><span class="safe-check">&#10004;</span> 优先选择 <b>GCM</b> 模式 — 认证加密，同时保证机密性和完整性</div>
+      </div>
+      <div class="side-note purple write-in" style="animation-delay:5.7s">
+        <i class="lucide-lock" style="font-size:1rem;"></i>
+        <b>前向安全性</b>：<br>
+        每次会话使用临时密钥，<span class="red-text">私钥泄露不会导致历史通信被解密</span>
+      </div>
+    </div>
+
+    <!-- ===== 8. 实战命令 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:6.0s">
+        <i class="lucide-terminal" style="font-size:1.3rem;vertical-align:middle;"></i> 八、实战命令
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:6.1s">
+        以下命令可用于查看 HTTPS 连接详情和证书信息：
+      </div>
+      <div class="code-block write-in" style="animation-delay:6.2s">
+<span class="code-comment"># 查看 HTTPS 连接详情（协议版本、证书、加密套件）</span>
+curl -v https://example.com
+
+<span class="code-comment"># 只看响应头（检查 HSTS 等安全头）</span>
+curl -I https://example.com
+
+<span class="code-comment"># 使用 OpenSSL 查看证书信息</span>
+openssl s_client -connect example.com:443 -servername example.com
+
+<span class="code-comment"># 查看证书过期时间</span>
+echo | openssl s_client -connect example.com:443 2>/dev/null | \
+  openssl x509 -noout -dates
+
+<span class="code-comment"># 检查是否支持 TLS 1.2</span>
+openssl s_client -connect example.com:443 -tls1_2
+      </div>
+      <div class="side-note write-in" style="animation-delay:6.3s">
+        <i class="lucide-info" style="font-size:1rem;"></i>
+        <b>-servername</b> 参数用于 SNI（Server Name Indication），在虚拟主机场景下必须指定。
+      </div>
+    </div>
+
+    <div class="divider write-in" style="animation-delay:6.5s">
+      <span class="divider-text">&#10140; 自查 &#10140;</span>
+    </div>
+
+    <!-- ===== 9. 新手自查清单 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:6.6s">
+        <i class="lucide-clipboard-check" style="font-size:1.3rem;vertical-align:middle;"></i> 九、新手自查清单
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:6.7s">
+        学完本篇后，你应该能回答以下问题：
+      </div>
+      <div class="safe-box write-in" style="animation-delay:6.8s">
+        <div class="safe-row"><span class="safe-check">&#9744;</span> HTTPS 和 HTTP 有什么区别？TLS 做了什么？</div>
+        <div class="safe-row"><span class="safe-check">&#9744;</span> 数字证书包含哪些信息？</div>
+        <div class="safe-row"><span class="safe-check">&#9744;</span> 证书链是如何工作的？根证书从哪里来？</div>
+        <div class="safe-row"><span class="safe-check">&#9744;</span> 浏览器怎么判断一个证书是可信任的？</div>
+        <div class="safe-row"><span class="safe-check">&#9744;</span> 中间人攻击的条件是什么？如何防御？</div>
+        <div class="safe-row"><span class="safe-check">&#9744;</span> HSTS 的作用是什么？有什么局限性？</div>
+        <div class="safe-row"><span class="safe-check">&#9744;</span> 什么是"前向安全性"？为什么重要？</div>
+        <div class="safe-row"><span class="safe-check">&#9744;</span> 能用 curl 或 openssl 查看证书信息吗？</div>
+        <div class="safe-row"><span class="safe-check">&#9744;</span> 如果浏览器显示"连接不安全"，可能的原因有哪些？</div>
+        <div class="safe-row"><span class="safe-check">&#9744;</span> TLS 终止是什么？对安全有什么影响？</div>
+      </div>
+    </div>
+
+    <!-- 页脚装饰 -->
+    <div class="content write-in" style="animation-delay:7.0s;text-align:center;color:var(--ink-blue);font-size:0.95rem;margin-top:1rem;">
+      <i class="lucide-shield" style="font-size:1rem;vertical-align:middle;"></i>
+      保持好奇，保持安全 &nbsp;·&nbsp; HTTPS/TLS 学习笔记
+    </div>
+
+  </div>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.style.animationPlayState = 'running';
+        }
+      });
+    }, { threshold: 0.1 });
+
+    document.querySelectorAll('.write-in').forEach(el => {
+      el.style.animationPlayState = 'paused';
+      observer.observe(el);
+    });
+
+    setTimeout(() => {
+      document.querySelectorAll('.write-in').forEach(el => {
+        el.style.animationPlayState = 'running';
+      });
+    }, 100);
+  });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>01-DNS协议笔记——互联网的问路系统</title>
+<link href="https://fonts.googleapis.com/css2?family=Kalam:wght@300;400;700&family=Patrick+Hand&family=Zeyada&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/lucide-static@latest/font/lucide.min.css" rel="stylesheet">
+<style>
+  :root {
+    --paper-bg: #fdf6e3;
+    --paper-dark: #f5ecd3;
+    --paper-line: #e8e0cc;
+    --ink-black: #2c2c2c;
+    --ink-red: #c0392b;
+    --ink-blue: #2980b9;
+    --ink-green: #27ae60;
+    --ink-purple: #8e44ad;
+    --ink-orange: #e67e22;
+    --highlight-yellow: rgba(255, 235, 59, 0.35);
+    --highlight-pink: rgba(255, 105, 180, 0.25);
+    --highlight-green: rgba(46, 204, 113, 0.2);
+    --highlight-orange: rgba(255, 152, 0, 0.2);
+    --tape: rgba(255, 255, 255, 0.45);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #3d3d3d; min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding: 40px 20px; font-family: 'Kalam', cursive; overflow-x: hidden; }
+  .desk { position: relative; width: 100%; max-width: 920px; }
+  .notebook { position: relative; background: var(--paper-bg); background-image: linear-gradient(90deg, transparent 79px, #e8d5b5 79px, #e8d5b5 81px, transparent 81px), linear-gradient(var(--paper-line) 1px, transparent 1px); background-size: 100% 100%, 100% 2.4rem; background-position: 0 0, 0 0; border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.15), 0 4px 8px rgba(0,0,0,0.12), 0 8px 16px rgba(0,0,0,0.1), 0 16px 32px rgba(0,0,0,0.08), 15px 25px 40px rgba(0,0,0,0.15); padding: 3rem 2.5rem 3rem 6rem; line-height: 2.4rem; color: var(--ink-black); transform: rotate(-0.3deg); animation: paperFloat 6s ease-in-out infinite; }
+  @keyframes paperFloat { 0%, 100% { transform: rotate(-0.3deg) translateY(0); } 50% { transform: rotate(-0.1deg) translateY(-3px); } }
+  .spiral-holes { position: absolute; left: 20px; top: 0; bottom: 0; width: 50px; display: flex; flex-direction: column; justify-content: space-around; padding: 2rem 0; }
+  .hole { width: 14px; height: 14px; background: #3d3d3d; border-radius: 50%; box-shadow: inset 1px 1px 2px rgba(0,0,0,0.5); position: relative; }
+  .hole::after { content: ''; position: absolute; top: -4px; left: 50%; transform: translateX(-50%); width: 28px; height: 6px; background: linear-gradient(180deg, #888 0%, #bbb 50%, #888 100%); border-radius: 3px; box-shadow: 0 1px 2px rgba(0,0,0,0.3); }
+  .tape { position: absolute; width: 120px; height: 35px; background: var(--tape); opacity: 0.6; transform: rotate(-3deg); box-shadow: 0 1px 3px rgba(0,0,0,0.1); backdrop-filter: blur(1px); }
+  .tape.top-left { top: -12px; left: 40px; transform: rotate(-4deg); }
+  .tape.top-right { top: -10px; right: 60px; transform: rotate(3deg); width: 100px; }
+  .paperclip { position: absolute; top: 40px; right: 30px; width: 30px; height: 70px; border: 3px solid #b0b0b0; border-radius: 0 0 15px 15px; border-top: none; transform: rotate(-5deg); box-shadow: 2px 2px 4px rgba(0,0,0,0.15); z-index: 10; }
+  .paperclip::before { content: ''; position: absolute; top: 0; left: 6px; width: 12px; height: 25px; border: 3px solid #b0b0b0; border-bottom: none; border-radius: 15px 15px 0 0; }
+  .coffee-stain { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 3px solid rgba(139, 90, 43, 0.12); box-shadow: 0 0 0 8px rgba(139, 90, 43, 0.06), 0 0 0 16px rgba(139, 90, 43, 0.03); pointer-events: none; z-index: 0; }
+  .coffee-stain.one { bottom: 60px; right: 40px; }
+  .folded-corner { position: absolute; bottom: 0; right: 0; width: 50px; height: 50px; background: linear-gradient(135deg, transparent 50%, var(--paper-dark) 50%); border-bottom-right-radius: 4px; box-shadow: -2px -2px 4px rgba(0,0,0,0.08); }
+  .doodle { position: absolute; pointer-events: none; opacity: 0.7; }
+  .title { font-family: 'Zeyada', cursive; font-size: 3.2rem; font-weight: 700; color: var(--ink-black); margin-bottom: 0.5rem; line-height: 1.2; position: relative; display: inline-block; }
+  .title-underline { position: absolute; bottom: 2px; left: -5px; right: -10px; height: 8px; background: var(--highlight-yellow); z-index: -1; border-radius: 4px; transform: rotate(-1deg); }
+  .subtitle { font-family: 'Patrick Hand', cursive; font-size: 1.3rem; color: var(--ink-blue); margin-bottom: 1.5rem; transform: rotate(-0.5deg); }
+  .section { margin-bottom: 2rem; position: relative; }
+  .section-title { font-family: 'Patrick Hand', cursive; font-size: 1.4rem; font-weight: 700; color: var(--ink-red); margin-bottom: 0.5rem; display: inline-block; position: relative; }
+  .section-title .marker-underline { position: absolute; bottom: 0; left: -3px; right: -5px; height: 4px; background: var(--ink-red); opacity: 0.3; border-radius: 2px; }
+  .content { font-size: 1.15rem; text-align: justify; position: relative; }
+  .highlight { background: var(--highlight-yellow); padding: 0 3px; border-radius: 2px; }
+  .highlight-pink { background: var(--highlight-pink); padding: 0 3px; border-radius: 2px; }
+  .highlight-green { background: var(--highlight-green); padding: 0 3px; border-radius: 2px; }
+  .highlight-orange { background: var(--highlight-orange); padding: 0 3px; border-radius: 2px; }
+  .red-text { color: var(--ink-red); font-weight: 700; }
+  .blue-text { color: var(--ink-blue); }
+  .green-text { color: var(--ink-green); }
+  .purple-text { color: var(--ink-purple); }
+  .orange-text { color: var(--ink-orange); font-weight: 700; }
+  .code-term { font-family: 'Courier New', monospace; font-size: 0.95em; background: rgba(0,0,0,0.06); padding: 0 4px; border-radius: 3px; border-bottom: 1.5px solid var(--ink-purple); }
+  .code-block { display: block; margin: 0.8rem 0; padding: 0.8rem 1rem; background: #2d2d2d; color: #f8f8f2; border-radius: 8px; font-family: 'Courier New', monospace; font-size: 0.95rem; line-height: 1.6; overflow-x: auto; box-shadow: 3px 3px 8px rgba(0,0,0,0.2); transform: rotate(0.3deg); position: relative; }
+  .code-block::before { content: ''; position: absolute; top: -6px; left: 15px; width: 50px; height: 12px; background: rgba(255,255,255,0.3); border: 1px solid rgba(0,0,0,0.1); transform: rotate(-2deg); }
+  .code-comment { color: #75715e; }
+  .code-keyword { color: #66d9ef; }
+  .code-string { color: #a6e22e; }
+  .badge { display: inline-block; padding: 0.15rem 0.5rem; background: var(--ink-red); color: #fff; border-radius: 4px; font-size: 0.9rem; font-weight: 700; margin-right: 0.3rem; }
+  .badge.blue { background: var(--ink-blue); }
+  .badge.green { background: var(--ink-green); }
+  .badge.purple { background: var(--ink-purple); }
+  .badge.orange { background: var(--ink-orange); }
+  .big-warning { margin: 1.5rem 0; padding: 1rem 1.5rem; background: repeating-linear-gradient(45deg, rgba(255,235,59,0.15), rgba(255,235,59,0.15) 10px, rgba(255,235,59,0.25) 10px, rgba(255,235,59,0.25) 20px); border: 2px solid var(--ink-red); border-radius: 8px; text-align: center; font-size: 1.3rem; font-weight: 700; color: var(--ink-red); transform: rotate(0.5deg); position: relative; }
+  .big-warning::before, .big-warning::after { content: '!!!'; position: absolute; font-size: 1rem; color: var(--ink-red); opacity: 0.6; }
+  .big-warning::before { top: 5px; left: 10px; }
+  .big-warning::after { bottom: 5px; right: 10px; }
+  .side-note { position: absolute; right: -40px; top: 0; width: 140px; padding: 0.6rem; background: #fff9c4; border: 1px solid #f0e68c; box-shadow: 3px 3px 8px rgba(0,0,0,0.12); font-size: 0.9rem; line-height: 1.4; color: var(--ink-black); transform: rotate(4deg); z-index: 5; }
+  .side-note::before { content: ''; position: absolute; top: -8px; left: 50%; transform: translateX(-50%); width: 40px; height: 14px; background: rgba(255,255,255,0.5); border: 1px solid rgba(0,0,0,0.08); }
+  .flow-box { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.8rem 0; padding: 0.6rem 1rem; background: rgba(255,255,255,0.4); border: 2px dashed var(--ink-blue); border-radius: 8px; transform: rotate(0.5deg); }
+  .flow-item { display: inline-block; padding: 0.2rem 0.6rem; background: #fff; border: 1.5px solid var(--ink-black); border-radius: 6px; font-size: 1rem; box-shadow: 2px 2px 0 rgba(0,0,0,0.1); position: relative; }
+  .flow-arrow { font-size: 1.3rem; color: var(--ink-red); }
+  .compare-box { margin: 1rem 0; padding: 1rem 1.2rem; background: linear-gradient(135deg, rgba(41,128,185,0.08) 0%, rgba(52,152,219,0.05) 100%); border-left: 4px solid var(--ink-blue); border-radius: 0 8px 8px 0; transform: rotate(-0.2deg); }
+  .compare-row { display: flex; align-items: flex-start; gap: 0.8rem; margin-bottom: 0.8rem; font-size: 1.1rem; }
+  .compare-row:last-child { margin-bottom: 0; }
+  .compare-label { display: inline-flex; align-items: center; justify-content: center; min-width: 70px; height: 28px; background: var(--ink-blue); color: #fff; border-radius: 4px; font-size: 0.85rem; font-weight: 700; flex-shrink: 0; }
+  .compare-label.old { background: var(--ink-purple); }
+  .compare-label.new { background: var(--ink-green); }
+  .attack-flow { margin: 1rem 0; padding: 1rem 1.2rem; background: linear-gradient(135deg, rgba(192,57,43,0.08) 0%, rgba(231,76,60,0.05) 100%); border-left: 4px solid var(--ink-red); border-radius: 0 8px 8px 0; transform: rotate(-0.3deg); }
+  .attack-step, .attack-row { display: flex; align-items: flex-start; gap: 0.6rem; margin-bottom: 0.6rem; font-size: 1.1rem; }
+  .attack-step:last-child, .attack-row:last-child { margin-bottom: 0; }
+  .step-num, .attack-icon { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; background: var(--ink-red); color: #fff; border-radius: 50%; font-size: 0.85rem; font-weight: 700; flex-shrink: 0; margin-top: 2px; }
+  .question-box { margin: 1rem 0; padding: 1rem; background: rgba(41,128,185,0.08); border: 2px solid var(--ink-blue); border-radius: 8px; position: relative; transform: rotate(0.3deg); }
+  .question-box::before { content: '?'; position: absolute; top: -15px; left: 15px; width: 30px; height: 30px; background: var(--ink-blue); color: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; }
+  .safe-box { margin: 1rem 0; padding: 1rem 1.2rem; background: linear-gradient(135deg, rgba(39,174,96,0.08) 0%, rgba(46,204,113,0.05) 100%); border-left: 4px solid var(--ink-green); border-radius: 0 8px 8px 0; transform: rotate(-0.2deg); }
+  .safe-row { display: flex; align-items: flex-start; gap: 0.6rem; margin-bottom: 0.5rem; font-size: 1.05rem; }
+  .safe-row:last-child { margin-bottom: 0; }
+  .safe-check { color: var(--ink-green); font-weight: 700; font-size: 1.2rem; flex-shrink: 0; }
+  .fix-box { margin: 1rem 0; padding: 1rem 1.2rem; background: linear-gradient(135deg, rgba(41,128,185,0.08) 0%, rgba(52,152,219,0.05) 100%); border-left: 4px solid var(--ink-blue); border-radius: 0 8px 8px 0; transform: rotate(0.2deg); }
+  .fix-row { display: flex; align-items: flex-start; gap: 0.6rem; margin-bottom: 0.5rem; font-size: 1.05rem; }
+  .fix-row:last-child { margin-bottom: 0; }
+  .fix-icon { color: var(--ink-blue); font-weight: 700; font-size: 1.2rem; flex-shrink: 0; }
+  .os-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin: 0.8rem 0; padding: 0.8rem; background: rgba(255,255,255,0.4); border: 2px dashed var(--ink-red); border-radius: 8px; transform: rotate(0.3deg); }
+  .os-item { display: flex; align-items: center; justify-content: center; padding: 0.4rem 0.3rem; background: #fff; border: 1.5px solid var(--ink-black); border-radius: 6px; font-size: 0.95rem; box-shadow: 2px 2px 0 rgba(0,0,0,0.1); text-align: center; }
+  .summary-box { margin: 1.5rem 0; padding: 1.5rem; background: linear-gradient(135deg, rgba(41,128,185,0.08) 0%, rgba(52,152,219,0.05) 100%); border: 2px solid var(--ink-blue); border-radius: 8px; transform: rotate(0.3deg); }
+  .summary-title { font-family: 'Patrick Hand', cursive; font-size: 1.3rem; font-weight: 700; color: var(--ink-blue); margin-bottom: 0.8rem; text-align: center; }
+  .divider { margin: 2rem 0; text-align: center; position: relative; }
+  .divider::before { content: ''; position: absolute; top: 50%; left: 20%; right: 20%; height: 2px; background: linear-gradient(90deg, transparent, var(--ink-red), transparent); }
+  .divider-text { display: inline-block; padding: 0 1rem; background: var(--paper-bg); position: relative; font-family: 'Zeyada', cursive; font-size: 1.6rem; color: var(--ink-red); font-weight: 700; }
+  .check-mark { color: var(--ink-green); font-weight: 700; }
+  .cross-mark { color: var(--ink-red); font-weight: 700; }
+  .star-mark { color: var(--ink-red); font-size: 1.3rem; vertical-align: middle; }
+  .write-in { opacity: 0; transform: translateY(8px); animation: writeIn 0.6s ease forwards; }
+  @keyframes writeIn { to { opacity: 1; transform: translateY(0); } }
+  .record-item { display: flex; align-items: flex-start; gap: 0.6rem; margin-bottom: 0.8rem; padding: 0.6rem 0.8rem; background: rgba(255,255,255,0.4); border-left: 3px solid var(--ink-purple); border-radius: 0 6px 6px 0; }
+  .record-item:last-child { margin-bottom: 0; }
+  .record-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 60px; padding: 0.1rem 0.5rem; background: var(--ink-purple); color: #fff; border-radius: 4px; font-size: 0.9rem; font-weight: 700; flex-shrink: 0; }
+  .record-badge.a { background: var(--ink-blue); }
+  .record-badge.aaaa { background: var(--ink-green); }
+  .record-badge.cname { background: var(--ink-red); }
+  .record-badge.txt { background: var(--ink-orange); }
+  .record-badge.ns { background: #34495e; }
+  .record-badge.mx { background: var(--ink-purple); }
+  .record-desc { flex: 1; }
+  .record-example { font-size: 0.95rem; color: #666; margin-top: 0.2rem; }
+  .analogy-box { margin: 0.8rem 0; padding: 0.8rem 1rem; background: rgba(230, 126, 34, 0.08); border-left: 4px solid var(--ink-orange); border-radius: 0 8px 8px 0; font-size: 1.05rem; }
+  .analogy-title { font-weight: 700; color: var(--ink-orange); }
+  @media (max-width: 768px) {
+    .notebook { padding: 2rem 1.5rem 2rem 4rem; background-position: 0 0, 0 0; background-image: linear-gradient(90deg, transparent 59px, #e8d5b5 59px, #e8d5b5 61px, transparent 61px), linear-gradient(var(--paper-line) 1px, transparent 1px); }
+    .title { font-size: 2.2rem; }
+    .content { font-size: 1rem; }
+    .side-note { position: relative; right: auto; left: auto; width: 100%; margin: 0.5rem 0; transform: rotate(1deg); }
+    .os-grid { grid-template-columns: repeat(2, 1fr); }
+    .spiral-holes { left: 12px; width: 40px; }
+    .hole { width: 10px; height: 10px; }
+    .hole::after { width: 22px; height: 5px; }
+  }
+</style>
+</head>
+<body>
+<div class="desk">
+  <div class="notebook">
+    <!-- 螺旋装订孔 -->
+    <div class="spiral-holes">
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+      <div class="hole"></div><div class="hole"></div><div class="hole"></div>
+    </div>
+
+    <!-- 装饰元素 -->
+    <div class="tape top-left"></div>
+    <div class="tape top-right"></div>
+    <div class="paperclip"></div>
+    <div class="coffee-stain one"></div>
+    <div class="folded-corner"></div>
+
+    <!-- 装饰图标 -->
+    <div class="doodle" style="top:80px;right:80px;font-size:2rem;transform:rotate(15deg);opacity:0.15;">
+      <i class="lucide-globe"></i>
+    </div>
+    <div class="doodle" style="top:400px;right:60px;font-size:1.8rem;transform:rotate(-10deg);opacity:0.12;">
+      <i class="lucide-search"></i>
+    </div>
+    <div class="doodle" style="bottom:120px;right:100px;font-size:1.5rem;transform:rotate(8deg);opacity:0.1;">
+      <i class="lucide-shield-alert"></i>
+    </div>
+    <div class="doodle" style="top:900px;left:90px;font-size:1.5rem;transform:rotate(-15deg);opacity:0.1;">
+      <i class="lucide-terminal"></i>
+    </div>
+
+    <!-- ===== 标题 ===== -->
+    <div class="title write-in" style="animation-delay:0.1s">
+      DNS 协议——互联网的问路系统
+      <div class="title-underline"></div>
+    </div>
+    <div class="subtitle write-in" style="animation-delay:0.3s">
+      <i class="lucide-book-open"></i> 网络安全团队新人必备 | 01
+    </div>
+
+    <!-- ===== 为什么重要 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:0.4s">
+        <i class="lucide-alert-triangle" style="font-size:1.1rem;vertical-align:middle;margin-right:4px;"></i> 为什么这很重要？
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:0.5s">
+        作为安全工程师，你每天都在和域名打交道——钓鱼网站伪造域名、APT 攻击用 DGA 生成随机域名、恶意软件通过 DNS 隐蔽外传数据。
+        <span class="red-text">不懂 DNS，你就无法看懂一半的攻击链。</span>
+        这篇笔记帮你建立 DNS 的完整知识框架，从原理到安全威胁，一网打尽。
+      </div>
+    </div>
+
+    <div class="divider write-in" style="animation-delay:0.6s">
+      <span class="divider-text">— DNS 基础 —</span>
+    </div>
+
+    <!-- ===== 1. DNS 是什么 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:0.7s">
+        1. DNS 是什么？
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:0.8s">
+        DNS（Domain Name System，域名系统）是互联网的<span class="highlight">"电话簿"</span>。
+        <div class="code-block">
+人类记住：<span class="code-string">example.com</span> <span class="code-comment">（好记）</span>
+计算机需要：<span class="code-keyword">93.184.216.34</span> <span class="code-comment">（IP 地址）</span>
+DNS 负责：<span class="code-comment">把域名翻译成 IP</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:0.9s">
+        为什么需要 DNS？
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:1.0s">
+        <span class="badge">IP 难记</span> 你能记住 <span class="code-term">142.250.189.46</span> 是哪个网站吗？<br>
+        <span class="badge blue">解耦</span> 服务器可以换 IP，但域名不变<br>
+        <span class="badge green">负载均衡</span> 同一个域名解析到不同 IP，分流访问
+      </div>
+    </div>
+
+    <!-- ===== 2. DNS 查询流程 ===== -->
+    <div class="divider write-in" style="animation-delay:1.1s">
+      <span class="divider-text">— 查询流程 —</span>
+    </div>
+
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:1.2s">
+        <i class="lucide-route" style="font-size:1.1rem;vertical-align:middle;margin-right:4px;"></i> 2. 一次完整的 DNS 查询
+        <div class="marker-underline"></div>
+      </div>
+
+      <div class="flow-box write-in" style="animation-delay:1.3s">
+        <span class="flow-item">浏览器缓存</span>
+        <span class="flow-arrow">&#10142;</span>
+        <span class="flow-item">系统 hosts</span>
+        <span class="flow-arrow">&#10142;</span>
+        <span class="flow-item">递归解析器</span>
+        <span class="flow-arrow">&#10142;</span>
+        <span class="flow-item">根 DNS</span>
+        <span class="flow-arrow">&#10142;</span>
+        <span class="flow-item">TLD DNS</span>
+        <span class="flow-arrow">&#10142;</span>
+        <span class="flow-item">权威 DNS</span>
+      </div>
+
+      <div class="analogy-box write-in" style="animation-delay:1.4s">
+        <span class="analogy-title"><i class="lucide-lightbulb"></i> 类比理解：</span>
+        假设你要找"张明"的电话号码——
+        先看自己的通讯录（<span class="highlight">浏览器缓存</span>），
+        看家里墙上贴的号码（<span class="highlight-orange">hosts 文件</span>），
+        问电信客服（<span class="highlight-pink">递归解析器</span>），
+        客服先问总机（<span class="highlight-green">根 DNS</span>），
+        总机告诉去哪个分局（<span class="highlight">TLD DNS</span>），
+        分局告诉你最终号码（<span class="highlight-pink">权威 DNS</span>）。
+      </div>
+    </div>
+
+    <!-- ===== 角色对比 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:1.5s">
+        DNS 角色对比
+        <div class="marker-underline"></div>
+      </div>
+      <div class="compare-box write-in" style="animation-delay:1.6s">
+        <div class="compare-row">
+          <span class="compare-label">递归解析器</span>
+          <span>替你跑完整个问路过程，最后给你答案。例：运营商 DNS、<span class="code-term">8.8.8.8</span>、公司 DNS</span>
+        </div>
+        <div class="compare-row">
+          <span class="compare-label old">权威 DNS</span>
+          <span>域名的"最终答案"所在，由域名管理方配置</span>
+        </div>
+        <div class="compare-row">
+          <span class="compare-label blue">根 DNS</span>
+          <span>知道所有 TLD（顶级域名）的位置，全球 13 组根服务器</span>
+        </div>
+        <div class="compare-row">
+          <span class="compare-label new">TLD DNS</span>
+          <span>管理 .com/.org/.cn 等顶级域，Verisign 管理 .com</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="divider write-in" style="animation-delay:1.7s">
+      <span class="divider-text">— DNS 记录 —</span>
+    </div>
+
+    <!-- ===== 3. 常见记录类型 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:1.8s">
+        <i class="lucide-file-text" style="font-size:1.1rem;vertical-align:middle;margin-right:4px;"></i> 3. 常见 DNS 记录类型
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:1.9s">
+        <div class="record-item">
+          <span class="record-badge a">A</span>
+          <div class="record-desc">
+            域名 → <span class="highlight">IPv4 地址</span>，最常用
+            <div class="record-example">例：example.com → 93.184.216.34</div>
+          </div>
+        </div>
+        <div class="record-item">
+          <span class="record-badge aaaa">AAAA</span>
+          <div class="record-desc">
+            域名 → <span class="highlight-green">IPv6 地址</span>
+            <div class="record-example">例：example.com → 2606:2800:220:1:248:1893:25c8:1946</div>
+          </div>
+        </div>
+        <div class="record-item">
+          <span class="record-badge cname">CNAME</span>
+          <div class="record-desc">
+            域名"别名"指向另一个域名，<span class="red-text">安全人重点关注</span>
+            <div class="record-example">例：cdn.example.com → example.cloudfront.net</div>
+          </div>
+        </div>
+        <div class="record-item">
+          <span class="record-badge txt">TXT</span>
+          <div class="record-desc">
+            文本记录，用于域名验证、SPF/DMARC 配置
+            <div class="record-example">例："v=spf1 include:_spf.google.com ~all"</div>
+          </div>
+        </div>
+        <div class="record-item">
+          <span class="record-badge ns">NS</span>
+          <div class="record-desc">
+            指定该域名由哪些权威 DNS 服务器负责
+            <div class="record-example">例：ns1.example-dns.com</div>
+          </div>
+        </div>
+        <div class="record-item">
+          <span class="record-badge mx">MX</span>
+          <div class="record-desc">
+            指定邮件服务器地址（带优先级）
+            <div class="record-example">例：mail.example.com（优先级 10）</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="divider write-in" style="animation-delay:2.0s">
+      <span class="divider-text">— 安全风险 —</span>
+    </div>
+
+    <!-- ===== 4. DNS 安全风险 ===== -->
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:2.1s">
+        <i class="lucide-shield-alert" style="font-size:1.1rem;vertical-align:middle;margin-right:4px;"></i> 4. DNS 安全风险
+        <div class="marker-underline"></div>
+      </div>
+
+      <!-- DNS 劫持 -->
+      <div class="section write-in" style="animation-delay:2.2s">
+        <div class="section-title" style="font-size:1.15rem;color:var(--ink-orange);">
+          <i class="lucide-git-branch-off"></i> DNS 劫持
+        </div>
+        <div class="attack-flow">
+          <div class="attack-row">
+            <span class="attack-icon">1</span>
+            <span><span class="red-text">原理：</span>攻击者修改解析器/网络链路/本机配置，让域名解析到攻击者的 IP</span>
+          </div>
+          <div class="attack-row">
+            <span class="attack-icon">2</span>
+            <span><span class="red-text">后果：</span>用户访问的"银行网站"其实是钓鱼网站</span>
+          </div>
+          <div class="fix-box" style="margin:0.5rem 0 0;border-left-color:var(--ink-green);">
+            <div class="fix-row">
+              <span class="fix-icon"><i class="lucide-shield-check"></i></span>
+              <span><span class="green-text">防御：</span>DNSSEC 签名验证、DoH（DNS over HTTPS）加密、定期 hosts 检查</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 子域名接管 -->
+      <div class="section write-in" style="animation-delay:2.3s">
+        <div class="section-title" style="font-size:1.15rem;color:var(--ink-orange);">
+          <i class="lucide-flag"></i> 子域名接管
+        </div>
+        <div class="attack-flow">
+          <div class="attack-row">
+            <span class="attack-icon">1</span>
+            <span><span class="red-text">原理：</span>CNAME 指向第三方资源（如 S3），你删除了资源但忘了删 DNS 记录。攻击者注册同名资源接管域名</span>
+          </div>
+          <div class="attack-row">
+            <span class="attack-icon">2</span>
+            <span><span class="red-text">后果：</span>攻击者用你的子域名钓鱼、挂恶意代码、绕过安全策略</span>
+          </div>
+          <div class="fix-box" style="margin:0.5rem 0 0;border-left-color:var(--ink-green);">
+            <div class="fix-row">
+              <span class="fix-icon"><i class="lucide-shield-check"></i></span>
+              <span><span class="green-text">防御：</span>定期审计 CNAME 记录，删除不再使用的第三方服务指向</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DNS 隐蔽信道 -->
+      <div class="section write-in" style="animation-delay:2.4s">
+        <div class="section-title" style="font-size:1.15rem;color:var(--ink-orange);">
+          <i class="lucide-eye-off"></i> DNS 隐蔽信道
+        </div>
+        <div class="attack-flow">
+          <div class="attack-row">
+            <span class="attack-icon">1</span>
+            <span><span class="red-text">原理：</span>将数据编码进子域名查询（如 <span class="code-term">data.exfil.example.com</span>），通过 DNS 外带</span>
+          </div>
+          <div class="attack-row">
+            <span class="attack-icon">2</span>
+            <span><span class="red-text">后果：</span>防火墙通常不过滤 DNS 流量，数据可以偷偷外泄</span>
+          </div>
+          <div class="fix-box" style="margin:0.5rem 0 0;border-left-color:var(--ink-green);">
+            <div class="fix-row">
+              <span class="fix-icon"><i class="lucide-shield-check"></i></span>
+              <span><span class="green-text">防御：</span>监控异常 DNS 查询频率和查询长度，部署 DNS 日志分析</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 缓存污染 -->
+      <div class="section write-in" style="animation-delay:2.5s">
+        <div class="section-title" style="font-size:1.15rem;color:var(--ink-orange);">
+          <i class="lucide-database-off"></i> 缓存污染
+        </div>
+        <div class="attack-flow">
+          <div class="attack-row">
+            <span class="attack-icon">1</span>
+            <span><span class="red-text">原理：</span>让递归解析器缓存错误的解析结果</span>
+          </div>
+          <div class="fix-box" style="margin:0.5rem 0 0;border-left-color:var(--ink-green);">
+            <div class="fix-row">
+              <span class="fix-icon"><i class="lucide-shield-check"></i></span>
+              <span><span class="green-text">防御：</span>现代 DNS 有事务 ID 和端口随机化，难度较高</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 5. TTL ===== -->
+    <div class="divider write-in" style="animation-delay:2.6s">
+      <span class="divider-text">— TTL —</span>
+    </div>
+
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:2.7s">
+        <i class="lucide-clock"></i> 5. TTL（Time To Live）
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:2.8s">
+        TTL 是 DNS 记录的<span class="highlight-orange">"缓存有效期"</span>。
+        <div class="compare-box">
+          <div class="compare-row">
+            <span class="compare-label old">TTL 短</span>
+            <span>修改后生效快，但查询量大</span>
+          </div>
+          <div class="compare-row">
+            <span class="compare-label new">TTL 长</span>
+            <span>缓存命中率高，但修改后生效慢</span>
+          </div>
+        </div>
+        <span class="red-text"><i class="lucide-alert-circle"></i> 安全意义：</span>
+        应急响应时如果要把流量切走，TTL 长的记录可能要等很久才生效。
+      </div>
+    </div>
+
+    <!-- ===== 6. 实战命令 ===== -->
+    <div class="divider write-in" style="animation-delay:2.9s">
+      <span class="divider-text">— 实战 —</span>
+    </div>
+
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:3.0s">
+        <i class="lucide-terminal" style="font-size:1.1rem;vertical-align:middle;margin-right:4px;"></i> 6. 实战命令（Windows）
+        <div class="marker-underline"></div>
+      </div>
+      <div class="content write-in" style="animation-delay:3.1s">
+        <div class="code-block">
+<span class="code-comment"># 查询域名解析</span>
+nslookup example.com
+
+<span class="code-comment"># 查询特定记录类型</span>
+nslookup -type=txt example.com
+nslookup -type=mx example.com
+nslookup -type=cname cdn.example.com
+
+<span class="code-comment"># 指定 DNS 服务器查询</span>
+nslookup example.com 8.8.8.8
+
+<span class="code-comment"># 查看本机 DNS 缓存</span>
+ipconfig /displaydns
+
+<span class="code-comment"># 刷新 DNS 缓存</span>
+ipconfig /flushdns
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 7. 新手自查清单 ===== -->
+    <div class="divider write-in" style="animation-delay:3.2s">
+      <span class="divider-text">— 自查 —</span>
+    </div>
+
+    <div class="section">
+      <div class="section-title write-in" style="animation-delay:3.3s">
+        <i class="lucide-clipboard-check" style="font-size:1.1rem;vertical-align:middle;margin-right:4px;"></i> 7. 新手自查清单
+        <div class="marker-underline"></div>
+      </div>
+
+      <div class="safe-box write-in" style="animation-delay:3.4s">
+        <div class="safe-row">
+          <span class="safe-check"><i class="lucide-square"></i></span>
+          <span>为什么互联网需要 DNS？没有 DNS 会怎样？</span>
+        </div>
+        <div class="safe-row">
+          <span class="safe-check"><i class="lucide-square"></i></span>
+          <span>一次完整的 DNS 查询经历了哪些步骤？</span>
+        </div>
+        <div class="safe-row">
+          <span class="safe-check"><i class="lucide-square"></i></span>
+          <span>递归解析器和权威 DNS 有什么区别？</span>
+        </div>
+        <div class="safe-row">
+          <span class="safe-check"><i class="lucide-square"></i></span>
+          <span>A 记录和 CNAME 记录有什么区别？</span>
+        </div>
+        <div class="safe-row">
+          <span class="safe-check"><i class="lucide-square"></i></span>
+          <span>什么是子域名接管？为什么 CNAME 记录需要定期审计？</span>
+        </div>
+        <div class="safe-row">
+          <span class="safe-check"><i class="lucide-square"></i></span>
+          <span>TTL 是什么？TTL 设置太长或太短各有什么影响？</span>
+        </div>
+        <div class="safe-row">
+          <span class="safe-check"><i class="lucide-square"></i></span>
+          <span>能用 nslookup 查询域名的 A/TXT/MX 记录吗？</span>
+        </div>
+        <div class="safe-row">
+          <span class="safe-check"><i class="lucide-square"></i></span>
+          <span>DNS 劫持和缓存污染有什么区别？</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部签名 -->
+    <div class="content write-in" style="animation-delay:3.5s;text-align:right;color:var(--ink-blue);font-size:1rem;">
+      <i class="lucide-pen-tool"></i> 学习笔记 · 网络安全新人必知
+    </div>
+
+  </div>
+</div>
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.style.animationPlayState = 'running';
+        }
+      });
+    }, { threshold: 0.1 });
+    document.querySelectorAll('.write-in').forEach(el => {
+      el.style.animationPlayState = 'paused';
+      observer.observe(el);
+    });
+    setTimeout(() => {
+      document.querySelectorAll('.write-in').forEach(el => {
+        el.style.animationPlayState = 'running';
+      });
+    }, 100);
+  });
+</script>
+</body>
+</html>
